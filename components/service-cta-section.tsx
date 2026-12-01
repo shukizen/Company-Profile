@@ -12,8 +12,9 @@ export function ServiceCtaSection({ serviceTitle, slug }: ServiceCtaSectionProps
   const lowerTitle = serviceTitle.toLowerCase();
   const waMessage = `Halo JCPWebSolutions, saya ingin konsultasi mengenai layanan ${serviceTitle}.`;
   const waHref = `https://wa.me/6285600604388?text=${encodeURIComponent(waMessage)}`;
-  const fadeId = `serviceCtaOrbitFade-${slug}`;
-  const maskId = `serviceCtaOrbitMask-${slug}`;
+  const fadeId = `serviceCtaGridFade-${slug}`;
+  const maskId = `serviceCtaGridMask-${slug}`;
+  const patternId = `serviceCtaGridPattern-${slug}`;
 
   return (
     <section
@@ -30,6 +31,15 @@ export function ServiceCtaSection({ serviceTitle, slug }: ServiceCtaSectionProps
             aria-hidden="true"
           >
             <defs>
+              <pattern id={patternId} width="40" height="40" patternUnits="userSpaceOnUse">
+                <path
+                  d="M 40 0 L 0 0 0 40"
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeOpacity="0.11"
+                  strokeWidth="1"
+                />
+              </pattern>
               <radialGradient id={fadeId} cx="84%" cy="50%" r="58%">
                 <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
                 <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
@@ -39,10 +49,22 @@ export function ServiceCtaSection({ serviceTitle, slug }: ServiceCtaSectionProps
               </mask>
             </defs>
             <g mask={`url(#${maskId})`}>
-              <circle cx="760" cy="160" r="110" fill="none" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1.2" />
-              <circle cx="760" cy="160" r="185" fill="none" stroke="#ffffff" strokeOpacity="0.1" strokeWidth="1.2" strokeDasharray="5 8" />
-              <circle cx="760" cy="160" r="265" fill="none" stroke="#ffffff" strokeOpacity="0.07" strokeWidth="1.2" />
-              <circle cx="575" cy="160" r="4" fill="#ffe30f" fillOpacity="0.55" />
+              <rect width="900" height="320" fill={`url(#${patternId})`} />
+              <rect
+                x="640"
+                y="80"
+                width="160"
+                height="160"
+                rx="8"
+                fill="none"
+                stroke="#ffffff"
+                strokeOpacity="0.16"
+                strokeWidth="1.2"
+                strokeDasharray="4 6"
+              />
+              <circle cx="640" cy="80" r="3.5" fill="#ffe30f" fillOpacity="0.6" />
+              <circle cx="800" cy="160" r="3.5" fill="#ffe30f" fillOpacity="0.5" />
+              <circle cx="680" cy="240" r="3" fill="#ffe30f" fillOpacity="0.4" />
             </g>
           </svg>
 

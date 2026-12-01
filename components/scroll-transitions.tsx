@@ -25,8 +25,6 @@ const revealSelectors = [
   ".contact-intro",
   ".contact-map-wrap",
   ".service-detail-panel",
-  ".service-scope-card",
-  ".service-prep-card",
   ".service-reference-card",
 ];
 
