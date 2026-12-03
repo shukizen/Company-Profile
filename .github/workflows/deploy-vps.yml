@@ -58,6 +58,28 @@ jobs:
             -e "ssh -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes" \
             ./ "$VPS_USER@$VPS_HOST:$VPS_DEPLOY_DIR/"
 
+      - name: Sync admin environment to VPS
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ADMIN_PASSWORD" ]; then
+            echo "ADMIN_PASSWORD secret belum diset di GitHub Secrets; melewati penulisan .env di VPS."
+            exit 0
+          fi
+          ADMIN_USER="${ADMIN_USERNAME:-admin}"
+          SESSION_SECRET="${ADMIN_SESSION_SECRET:-$(printf 'jcp-session:%s' "$ADMIN_PASSWORD" | sha256sum | awk '{print $1}')}"
+          printf "ADMIN_USERNAME='%s'\nADMIN_PASSWORD='%s'\nADMIN_SESSION_SECRET='%s'\n" \
+            "$ADMIN_USER" "$ADMIN_PASSWORD" "$SESSION_SECRET" \
+          | ssh -i "$HOME/.ssh/deploy_key" \
+              -o IdentitiesOnly=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -o StrictHostKeyChecking=yes \
+              "$VPS_USER@$VPS_HOST" \
+              "umask 077 && cat > '$VPS_DEPLOY_DIR/.env'"
+
       - name: Build and restart the site
         run: |
           set -euo pipefail
