@@ -1,4 +1,3 @@
-import Image from "next/image";
 import {
   ArrowDown,
   Check,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import { FAQ } from "@/components/faq";
 import { AdvantagesSection } from "@/components/advantages-section";
+import { ConsultationForm } from "@/components/consultation-form";
 import { Mercury } from "@/components/mercury";
 import { PackagesSection } from "@/components/packages-section";
 import { ProcessWorkflow } from "@/components/process-workflow";
@@ -19,7 +19,16 @@ import { SiteNav } from "@/components/site-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { ServicesGrid } from "@/components/services-grid";
 import { WhatsAppMark } from "@/components/whatsapp-mark";
-import { services } from "@/lib/services";
+import {
+  getCmsFaqs,
+  getCmsHomeProjects,
+  getCmsPackages,
+  getCmsServices,
+  getSiteSettings,
+} from "@/lib/cms";
+import { buildWhatsAppLink } from "@/lib/default-data";
+
+export const dynamic = "force-dynamic";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
 
@@ -34,12 +43,23 @@ const organizationSchema = siteUrl
   }).replace(/</g, "\\u003c")
   : null;
 
-export default function HomePage() {
+export default async function HomePage() {
+  const [cmsServices, cmsHomeProjects, cmsPackages, cmsFaqs, settings] = await Promise.all([
+    getCmsServices(),
+    getCmsHomeProjects(),
+    getCmsPackages(),
+    getCmsFaqs(),
+    getSiteSettings(),
+  ]);
+
+  const navServiceItems = cmsServices.map(({ slug, title }) => ({ slug, title }));
+  const waHref = buildWhatsAppLink(settings.whatsapp_number);
+
   return (
     <>
       <div id="home" className="scroll-top-anchor" aria-hidden="true" />
       <a className="skip-link" href="#main">Lewati ke konten</a>
-      <SiteNav />
+      <SiteNav whatsappNumber={settings.whatsapp_number} serviceItems={navServiceItems} />
       <ScrollTransitions />
       {organizationSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organizationSchema }} />}
       <main id="main">
@@ -77,7 +97,7 @@ export default function HomePage() {
               <div className="section-head-main"><p className="services-eyebrow"><span aria-hidden="true" />PILIH JENIS WEBSITE</p><h2 id="services-title">Jasa pembuatan website<br /><span>untuk kebutuhan Anda.</span></h2></div>
               <p className="section-summary">Pilih kartu untuk melihat fitur dan cakupan layanan yang paling sesuai dengan kebutuhan bisnis Anda.</p>
             </div>
-            <ServicesGrid services={services} />
+            <ServicesGrid services={cmsServices} />
           </div>
         </section>
 
@@ -96,151 +116,52 @@ export default function HomePage() {
               </div>
             </div>
             <ProjectCarousel>
-              <a className="project-card" href="https://innoasisstay.com/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Inn Oasis Accommodation">
-                <div className="project-art project-art-reference" aria-label="Referensi halaman utama Inn Oasis Accommodation" role="img">
-                  <Image src="/project-reference-innoasis.webp" alt="" aria-hidden="true" width={1200} height={800} />
-                  <span className="concept-label">WEBSITE REFERENSI · INN OASIS</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">AKOMODASI · RESERVASI</span><h3>Inn Oasis: Website akomodasi</h3><p>Referensi website penginapan dengan pencarian properti, pilihan kamar, dukungan dua bahasa, dan ajakan untuk bertanya.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://jogjacreativepro.com/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Jogja Creative Production">
-                <div className="project-art project-art-reference" role="img" aria-label="Screenshot beranda Jogja Creative Production">
-                  <Image src="/project-reference-jcp.png" alt="" aria-hidden="true" width={1467} height={713} />
-                  <span className="concept-label">WEBSITE REFERENSI · JOGJA CREATIVE PRODUCTION</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">PRODUKSI VISUAL · BRANDING</span><h3>Jogja Creative Production: Company profile</h3><p>Referensi company profile kreatif dengan tipografi ekspresif, visual cahaya sinematik, dan navigasi yang ringkas.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://pelatihandronejogja.my.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Indonesia Drone Training Center">
-                <div className="project-art project-art-reference" role="img" aria-label="Screenshot beranda Indonesia Drone Training Center">
-                  <Image src="/project-reference-idtc.png" alt="" aria-hidden="true" width={1377} height={701} />
-                  <span className="concept-label">WEBSITE REFERENSI · IDTC</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">PELATIHAN | TEKNOLOGI DRONE</span><h3>IDTC: Pusat pelatihan drone</h3><p>Referensi website pelatihan drone profesional yang menampilkan program keselamatan penerbangan, fotogrametri dan pemetaan, serta dokumentasi udara di Yogyakarta.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://migastraining.duckdns.org/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Migas Training">
-                <div className="project-art project-art-reference" role="img" aria-label="Screenshot beranda Migas Training">
-                  <Image src="/project-reference-migas.png" alt="" aria-hidden="true" width={1458} height={713} />
-                  <span className="concept-label">WEBSITE REFERENSI · MIGAS TRAINING</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">PELATIHAN · MINYAK &amp; GAS</span><h3>Migas Training: Portal pelatihan</h3><p>Referensi portal pelatihan profesional dengan navigasi program, layanan reliability, dan ajakan pendaftaran yang jelas.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://jogprotraining.my.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Jogpro Training Center">
-                <div className="project-art project-art-reference" role="img" aria-label="Screenshot beranda Jogpro Training Center">
-                  <Image src="/project-reference-jogpro.png" alt="" aria-hidden="true" width={1457} height={702} />
-                  <span className="concept-label">WEBSITE REFERENSI · JOGPRO TRAINING CENTER</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">PELATIHAN · PENGEMBANGAN SDM</span><h3>Jogpro Training Center: Katalog pelatihan</h3><p>Referensi situs training provider dengan pencarian pelatihan, jadwal kelas, dan akses cepat ke pembayaran.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://angeliaperfume.com/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Angelia Perfume">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs Angelia Perfume">
-                  <Image src="/project-reference-angelia-perfume.png" alt="" aria-hidden="true" width={1472} height={712} />
-                  <span className="concept-label">WEBSITE REFERENSI · ANGELIA PERFUME</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">TOKO ONLINE | PARFUM</span><h3>Angelia Perfume: Toko parfum online</h3><p>Referensi toko parfum dengan pilihan decant dan full size, katalog merek, pencarian produk, dan alur belanja.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://hillsisleman.duckdns.org/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs HILLSI Sleman">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs HILLSI Sleman">
-                  <Image src="/project-reference-hillsi-sleman.png" alt="" aria-hidden="true" width={1477} height={715} />
-                  <span className="concept-label">WEBSITE REFERENSI · HILLSI SLEMAN</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">PELATIHAN KERJA | SLEMAN</span><h3>HILLSI Sleman: Platform pelatihan kerja</h3><p>Referensi platform lembaga pelatihan kerja dengan pencarian kelas, kategori pelatihan, dan informasi koordinasi LPK di Kabupaten Sleman.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://jcpdigitaltraining.duckdns.org/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs JCP Digital Training">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs JCP Digital Training">
-                  <Image src="/project-reference-jcp-digital-training.png" alt="" aria-hidden="true" width={1476} height={710} />
-                  <span className="concept-label">WEBSITE REFERENSI · JCP DIGITAL TRAINING</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">EDUKASI | PELATIHAN DIGITAL</span><h3>JCP Digital Training: Platform pelatihan</h3><p>Referensi platform pelatihan dengan pencarian kelas, jadwal, in-house training, galeri kegiatan, dan pendaftaran peserta.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://umkmkepuharjo.my.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs FORKOM UMKM Kepuharjo">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs FORKOM UMKM Kepuharjo">
-                  <Image src="/project-reference-umkm-kepuharjo.png" alt="" aria-hidden="true" width={1480} height={715} />
-                  <span className="concept-label">WEBSITE REFERENSI · FORKOM UMKM KEPUHARJO</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">UMKM | KATALOG PRODUK</span><h3>FORKOM UMKM Kepuharjo: Direktori UMKM</h3><p>Referensi website komunitas UMKM dengan katalog produk dan layanan lokal, kategori usaha, serta informasi pelaku UMKM Kepuharjo.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://kagamadigi.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Kagama Digi">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs Kagama Digi">
-                  <Image src="/project-reference-kagama-digi.png" alt="" aria-hidden="true" width={1472} height={712} />
-                  <span className="concept-label">WEBSITE REFERENSI · KAGAMA DIGI</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">KOMUNITAS DIGITAL | INOVASI</span><h3>Kagama Digi: Website komunitas digital</h3><p>Referensi website komunitas alumni dengan program, dokumentasi kegiatan, struktur pengurus, dan pendaftaran anggota.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://jogjaaisolutions.my.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Jogja AI Solutions">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs Jogja AI Solutions">
-                  <Image src="/project-reference-jogja-ai-solutions.png" alt="" aria-hidden="true" width={1462} height={702} />
-                  <span className="concept-label">WEBSITE REFERENSI · JOGJA AI SOLUTIONS</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">TEKNOLOGI | SOLUSI AI</span><h3>Jogja AI Solutions: Layanan AI</h3><p>Referensi website layanan AI dengan visual digital yang kuat, ringkasan manfaat, akses ke layanan, dan ajakan konsultasi.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://kopkamenwagama.duckdns.org/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Koperasi Alumni Menwa UGM">
-                <div className="project-art project-art-reference" role="img" aria-label="Pratinjau situs Koperasi Alumni Menwa UGM">
-                  <Image src="/project-reference-kopkamenwagama.png" alt="" aria-hidden="true" width={1475} height={710} />
-                  <span className="concept-label">WEBSITE REFERENSI · KOPKAMENWAGAMA</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">KOPERASI | ALUMNI UGM</span><h3>Kopkamenwagama: Koperasi Alumni Menwa UGM</h3><p>Referensi etalase koperasi untuk menemukan barang dan jasa, dengan pencarian produk, akses layanan, dan pendaftaran anggota.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-              <a className="project-card" href="https://jeepfuntripmerapi.duckdns.org/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Jeep Funtrip Merapi">
-                <div className="project-art project-art-reference" role="img" aria-label="Screenshot beranda Jeep Funtrip Merapi">
-                  <Image src="/project-reference-jeepfuntrip.png" alt="" aria-hidden="true" width={1472} height={705} />
-                  <span className="concept-label">WEBSITE REFERENSI · JEEP FUNTRIP MERAPI</span>
-                </div>
-                <div className="project-info"><div><span className="project-category">WISATA | JELAJAH MERAPI</span><h3>Jeep Funtrip Merapi: Website wisata</h3><p>Referensi website wisata dengan paket jeep, galeri perjalanan, artikel, pilihan destinasi, dan pemesanan melalui WhatsApp.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-              </a>
-            <a className="project-card" href="https://www.telkom.co.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Telkom Indonesia">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot halaman utama Telkom Indonesia">
-                <Image src="/project-reference-telkom.png" alt="" aria-hidden="true" width={1481} height={761} />
-                <span className="concept-label">WEBSITE REFERENSI · TELKOM INDONESIA</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">COMPANY PROFILE · TELEKOMUNIKASI</span><h3>Telkom Indonesia: Company profile</h3><p>Referensi situs korporat dengan hero visual yang dominan, navigasi ke profil dan lini bisnis, serta akses ke informasi investor, berita, dan karier.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
-            <a className="project-card" href="https://erigostore.co.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Erigo Official Store">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot halaman promosi Erigo Official Store">
-                <Image src="/project-reference-erigo.png" alt="" aria-hidden="true" width={1470} height={760} />
-                <span className="concept-label">WEBSITE REFERENSI · ERIGO</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">LANDING PAGE · FASHION</span><h3>Erigo: Landing page promosi</h3><p>Referensi halaman promosi fashion dengan banner koleksi dan tombol belanja, dilanjutkan promo toko, produk baru, serta opsi pickup in store.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
-            <a className="project-card" href="https://www.eigeradventure.com/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Eiger Adventure Official">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot halaman utama Eiger Adventure Official">
-                <Image src="/project-reference-eiger.png" alt="" aria-hidden="true" width={1474} height={760} />
-                <span className="concept-label">WEBSITE REFERENSI · EIGER ADVENTURE</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">TOKO ONLINE · PERLENGKAPAN OUTDOOR</span><h3>Eiger Adventure: Toko online</h3><p>Referensi toko online dengan kategori perlengkapan, banner koleksi unggulan, promo, dan akses ke katalog produk outdoor.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
-            <a className="project-card" href="https://declan.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Declan Kulinari Nusantara">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot website Declan Kulinari Nusantara">
-                <Image src="/project-reference-declan.png" alt="" aria-hidden="true" width={1461} height={754} />
-                <span className="concept-label">WEBSITE REFERENSI · DECLAN</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">WEBSITE BOOKING &amp; RESERVASI · RESTORAN</span><h3>Declan Kulinari Nusantara: Booking restoran</h3><p>Referensi website restoran dengan menu, galeri, pilihan bahasa, serta akses untuk memesan menu dan melakukan reservasi meja.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
-            <a className="project-card" href="https://www.baleayu.com/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs Bale Ayu Resto">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot halaman utama Bale Ayu Resto">
-                <Image src="/project-reference-baleayu.png" alt="" aria-hidden="true" width={1472} height={762} />
-                <span className="concept-label">WEBSITE REFERENSI · BALE AYU</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">WEBSITE CUSTOM · KULINER</span><h3>Bale Ayu: Website custom restoran</h3><p>Referensi website restoran dengan karakter visual khas, menu keluarga, reservasi meja, pemesanan online, dan pengalaman digital untuk keluarga.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
-            <a className="project-card" href="https://drh.co.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi situs DRH.co.id">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot halaman utama DRH.co.id">
-                <Image src="/project-reference-drh.png" alt="" aria-hidden="true" width={1458} height={754} />
-                <span className="concept-label">WEBSITE REFERENSI · DRH.CO.ID</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">WEBSITE CUSTOM · LAYANAN HEWAN</span><h3>DRH.co.id: Platform dokter hewan</h3><p>Referensi platform layanan hewan dengan pencarian dokter, tanya-jawab keluhan, dan pengingat perawatan melalui WhatsApp.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
-            <a className="project-card" href="https://achfarizy.biz.id/" target="_blank" rel="noreferrer" aria-label="Kunjungi portofolio Achmad Farizy">
-              <div className="project-art project-art-reference" role="img" aria-label="Screenshot portofolio Achmad Farizy">
-                <Image src="/project-reference-achmad-farizy.png" alt="" aria-hidden="true" width={1472} height={760} />
-                <span className="concept-label">WEBSITE REFERENSI · ACHMAD FARIZY</span>
-              </div>
-              <div className="project-info"><div><span className="project-category">WEBSITE PORTOFOLIO · DEVELOPER</span><h3>Achmad Farizy: Website portofolio</h3><p>Referensi portofolio personal dengan perkenalan singkat, proyek pilihan, informasi jasa, dan ajakan untuk menghubungi pemiliknya.</p><span className="text-link">Kunjungi website <Globe size={15} /></span></div><span className="project-arrow"><ExternalLink size={18} /></span></div>
-            </a>
+              {cmsHomeProjects.map((project) => (
+                <a
+                  key={project.id}
+                  className="project-card"
+                  href={project.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Kunjungi situs ${project.title}`}
+                >
+                  <div
+                    className="project-art project-art-reference"
+                    role="img"
+                    aria-label={`Pratinjau ${project.title}`}
+                  >
+                    {project.imageUrl ? (
+                      <img
+                        src={project.imageUrl}
+                        alt=""
+                        aria-hidden="true"
+                        width={1470}
+                        height={720}
+                        loading="lazy"
+                      />
+                    ) : null}
+                    <span className="concept-label">{project.badgeLabel}</span>
+                  </div>
+                  <div className="project-info">
+                    <div>
+                      <span className="project-category">{project.category}</span>
+                      <h3>{project.title}</h3>
+                      <p>{project.description}</p>
+                      <span className="text-link">
+                        Kunjungi website <Globe size={15} />
+                      </span>
+                    </div>
+                    <span className="project-arrow">
+                      <ExternalLink size={18} />
+                    </span>
+                  </div>
+                </a>
+              ))}
             </ProjectCarousel>
           </div>
         </section>
 
-        <PackagesSection />
+        <PackagesSection schemes={cmsPackages} whatsappNumber={settings.whatsapp_number} />
 
         <section className="faq-section section" id="faq" aria-labelledby="faq-title">
           <div className="wrap faq-layout">
@@ -253,7 +174,7 @@ export default function HomePage() {
                 <span>Tanyakan langsung</span>
               </a>
             </div>
-            <FAQ />
+            <FAQ items={cmsFaqs} />
           </div>
         </section>
 
@@ -319,27 +240,27 @@ export default function HomePage() {
                 </svg>
                 <div className="contact-intro">
                   <p className="contact-eyebrow"><span aria-hidden="true" />HUBUNGI KAMI</p>
-                  <h2 id="contact-title">Siap punya website untuk <span>bisnis Anda?</span></h2>
-                  <p className="contact-lead">Ceritakan kebutuhan website Anda. Tim JCPWebSolutions siap membantu merencanakannya dari struktur hingga siap tayang.</p>
+                  <h2 id="contact-title">{settings.contact_heading}</h2>
+                  <p className="contact-lead">{settings.contact_lead}</p>
                   <div className="contact-actions">
-                    <a className="button contact-cta" href="https://wa.me/6285600604388" target="_blank" rel="noreferrer">
+                    <a className="button contact-cta" href={waHref} target="_blank" rel="noreferrer">
                       <WhatsAppMark className="whatsapp-mark" />
-                      <span>Konsultasi via WhatsApp</span>
+                      <span>{settings.cta_primary_label}</span>
                     </a>
                   </div>
                   <div className="contact-channels" aria-label="Saluran kontak langsung">
-                    <a className="contact-channel" href="https://wa.me/6285600604388" target="_blank" rel="noreferrer">
+                    <a className="contact-channel" href={waHref} target="_blank" rel="noreferrer">
                       <span className="contact-channel-icon" aria-hidden="true"><WhatsAppMark className="whatsapp-mark" /></span>
                       <span className="contact-channel-copy">
                         <span className="contact-channel-label">WhatsApp</span>
-                        <span className="contact-channel-value">+62 856-0060-4388</span>
+                        <span className="contact-channel-value">{settings.whatsapp_display}</span>
                       </span>
                     </a>
-                    <a className="contact-channel" href="mailto:jogjacreativeproduction@gmail.com">
+                    <a className="contact-channel" href={`mailto:${settings.email}`}>
                       <span className="contact-channel-icon" aria-hidden="true"><Mail size={18} /></span>
                       <span className="contact-channel-copy">
                         <span className="contact-channel-label">Email</span>
-                        <span className="contact-channel-value">jogjacreativeproduction@gmail.com</span>
+                        <span className="contact-channel-value">{settings.email}</span>
                       </span>
                     </a>
                   </div>
@@ -349,17 +270,17 @@ export default function HomePage() {
                     <div className="contact-map-heading">
                       <div className="contact-map-heading-copy">
                         <span className="contact-map-eyebrow">LOKASI STUDIO</span>
-                        <h3>Jogja Creative Production</h3>
-                        <p><MapPin size={14} aria-hidden="true" /> Yogyakarta, Indonesia</p>
+                        <h3>{settings.studio_name}</h3>
+                        <p><MapPin size={14} aria-hidden="true" /> {settings.address}</p>
                       </div>
-                      <a className="contact-map-link" href="https://maps.app.goo.gl/dxHBpge1sCeYmigX8" target="_blank" rel="noreferrer">
+                      <a className="contact-map-link" href={settings.maps_url} target="_blank" rel="noreferrer">
                         Buka peta
                       </a>
                     </div>
                     <div className="contact-map-frame">
                       <iframe
                         className="contact-map"
-                        title="Peta lokasi Jogja Creative Production"
+                        title={`Peta lokasi ${settings.studio_name}`}
                         src="https://maps.google.com/maps?q=-7.7304157%2C110.3609453&z=16&output=embed"
                         width={600}
                         height={360}
@@ -370,12 +291,13 @@ export default function HomePage() {
                     </div>
                   </div>
                 </div>
+                <ConsultationForm services={navServiceItems} />
               </div>
             </div>
           </div>
         </section>
       </main>
-      <SiteFooter />
+      <SiteFooter settings={settings} serviceItems={navServiceItems} />
     </>
   );
 }

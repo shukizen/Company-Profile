@@ -7,11 +7,24 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
 import { WhatsAppMark } from "@/components/whatsapp-mark";
 import { getServiceIcon } from "@/lib/service-icons";
-import { services } from "@/lib/services";
+import { buildWhatsAppLink, defaultSiteSettings } from "@/lib/default-data";
+import { services as defaultServices } from "@/lib/services";
 
-const WHATSAPP_HREF = "https://wa.me/6285600604388";
+interface NavServiceItem {
+  slug: string;
+  title: string;
+}
 
-export function SiteNav({ homePage = true }: { homePage?: boolean }) {
+export function SiteNav({
+  homePage = true,
+  whatsappNumber = defaultSiteSettings.whatsapp_number,
+  serviceItems = defaultServices,
+}: {
+  homePage?: boolean;
+  whatsappNumber?: string;
+  serviceItems?: readonly NavServiceItem[];
+}) {
+  const whatsappHref = buildWhatsAppLink(whatsappNumber);
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopOpen, setDesktopOpen] = useState(true);
@@ -215,7 +228,7 @@ export function SiteNav({ homePage = true }: { homePage?: boolean }) {
                 </a>
               </div>
               <div className="nav-dropdown-grid" role="list">
-                {services.map((item, index) => {
+                {serviceItems.map((item, index) => {
                   const href = `/layanan/${item.slug}`;
                   const isCurrent = pathname === href;
                   const ItemIcon = getServiceIcon(item.slug);
@@ -266,7 +279,7 @@ export function SiteNav({ homePage = true }: { homePage?: boolean }) {
           </a>
           <a
             className="button button-small"
-            href={WHATSAPP_HREF}
+            href={whatsappHref}
             target="_blank"
             rel="noreferrer"
             onClick={closeAllMenus}

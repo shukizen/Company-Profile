@@ -6,20 +6,18 @@ import { ServiceCtaSection } from "@/components/service-cta-section";
 import { ServiceReferenceGrid } from "@/components/service-reference-grid";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
+import { getCmsServiceBySlug, getCmsServices, getSiteSettings } from "@/lib/cms";
 import { getServiceIcon } from "@/lib/service-icons";
-import { getServiceBySlug, services } from "@/lib/services";
+
+export const dynamic = "force-dynamic";
 
 type ServicePageProps = {
   params: Promise<{ slug: string }>;
 };
 
-export function generateStaticParams() {
-  return services.map(({ slug }) => ({ slug }));
-}
-
 export async function generateMetadata({ params }: ServicePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const service = getServiceBySlug(slug);
+  const service = await getCmsServiceBySlug(slug);
 
   if (!service) return {};
 
@@ -32,21 +30,34 @@ export async function generateMetadata({ params }: ServicePageProps): Promise<Me
 
 export default async function ServicePage({ params }: ServicePageProps) {
   const { slug } = await params;
-  const service = getServiceBySlug(slug);
+  const [cmsServices, settings] = await Promise.all([
+    getCmsServices(),
+    getSiteSettings(),
+  ]);
+
+  const serviceIndex = cmsServices.findIndex((item) => item.slug === slug);
+  const service = serviceIndex >= 0 ? cmsServices[serviceIndex] : null;
 
   if (!service) notFound();
 
-  const serviceIndex = services.findIndex((item) => item.slug === service.slug);
-  const serviceNumber = String(Math.max(0, serviceIndex) + 1).padStart(2, "0");
+  const serviceNumber = String(serviceIndex + 1).padStart(2, "0");
   const ServiceIcon = getServiceIcon(service.slug);
   const titlePrefix = service.title.startsWith("Landing Page ") ? "Landing Page" : "Website";
-  const titleAccent = service.title.slice(titlePrefix.length).trim();
+  const titleAccent = service.title.startsWith(titlePrefix)
+    ? service.title.slice(titlePrefix.length).trim()
+    : "";
   const isCustom = service.slug === "website-custom";
+  const refCount = service.references.length;
+  const navServiceItems = cmsServices.map(({ slug: s, title }) => ({ slug: s, title }));
 
   return (
     <>
       <a className="skip-link" href="#main">Lewati ke konten</a>
-      <SiteNav homePage={false} />
+      <SiteNav
+        homePage={false}
+        whatsappNumber={settings.whatsapp_number}
+        serviceItems={navServiceItems}
+      />
       <ScrollTransitions />
       <main className="service-detail-main" id="main">
         <section className="service-detail-intro" aria-labelledby="service-title">
@@ -72,13 +83,21 @@ export default async function ServicePage({ params }: ServicePageProps) {
                   LAYANAN {serviceNumber} · JCPWEBSOLUTIONS
                 </p>
                 <h1 id="service-title">
-                  <span>{titlePrefix}</span>{" "}
-                  <span className="service-detail-title-accent">{titleAccent}</span>
+                  {titleAccent ? (
+                    <>
+                      <span>{titlePrefix}</span>{" "}
+                      <span className="service-detail-title-accent">{titleAccent}</span>
+                    </>
+                  ) : (
+                    <span>{service.title}</span>
+                  )}
                 </h1>
                 <p className="service-detail-lead">{service.description}</p>
                 <div className="service-detail-actions">
                   <a className="service-btn-primary" href="#service-references">
-                    <span>{isCustom ? "Lihat 6 proyek" : "Lihat 6 referensi"}</span>
+                    <span>
+                      {isCustom ? `Lihat ${refCount} proyek` : `Lihat ${refCount} referensi`}
+                    </span>
                     <ArrowDown size={16} aria-hidden="true" />
                   </a>
                 </div>
@@ -96,8 +115,14 @@ export default async function ServicePage({ params }: ServicePageProps) {
                   TENTANG LAYANAN
                 </p>
                 <h2 className="service-detail-question" id="service-about-title">
-                  <span>Apa itu {titlePrefix}</span>{" "}
-                  <span className="service-detail-question-accent">{titleAccent}?</span>
+                  {titleAccent ? (
+                    <>
+                      <span>Apa itu {titlePrefix}</span>{" "}
+                      <span className="service-detail-question-accent">{titleAccent}?</span>
+                    </>
+                  ) : (
+                    <span>Apa itu {service.title}?</span>
+                  )}
                 </h2>
               </div>
               <div className="service-detail-description">
@@ -106,7 +131,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                   return (
                     <article
                       className={`service-about-card${isFirst ? " is-primary" : ""}`}
-                      key={paragraph}
+                      key={`${index}-${paragraph.slice(0, 24)}`}
                     >
                       <span className="service-about-card-num" aria-hidden="true">
                         0{index + 1}
@@ -149,7 +174,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                         PORTOFOLIO PROYEK JCPWEBSOLUTIONS
                       </p>
                       <h2 id="service-references-title">
-                        Enam proyek
+                        Pilihan proyek
                         <br />
                         <span>untuk {service.title.toLowerCase()}.</span>
                       </h2>
@@ -166,7 +191,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                         INSPIRASI DARI SITUS PUBLIK
                       </p>
                       <h2 id="service-references-title">
-                        Enam referensi
+                        Pilihan referensi
                         <br />
                         <span>untuk {service.title.toLowerCase()}.</span>
                       </h2>
@@ -187,9 +212,18 @@ export default async function ServicePage({ params }: ServicePageProps) {
           </div>
         </section>
 
-        <ServiceCtaSection serviceTitle={service.title} slug={service.slug} />
+        <ServiceCtaSection
+          serviceTitle={service.title}
+          slug={service.slug}
+          whatsappNumber={settings.whatsapp_number}
+          ctaPrimaryLabel={settings.cta_primary_label}
+        />
       </main>
-      <SiteFooter homePage={false} />
+      <SiteFooter
+        homePage={false}
+        settings={settings}
+        serviceItems={navServiceItems}
+      />
     </>
   );
 }

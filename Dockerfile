@@ -11,14 +11,20 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 ARG NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+ENV DATABASE_URL=file:/tmp/build.db
+RUN npx prisma generate
 RUN npm run build
 
 FROM base AS runner
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+ENV DATABASE_URL=file:/app/data/jcp.db
+ENV UPLOADS_DIR=/app/data/uploads
 RUN groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1001 --gid nodejs --create-home nextjs
+  && useradd --system --uid 1001 --gid nodejs --create-home nextjs \
+  && mkdir -p /app/data/uploads \
+  && chown -R nextjs:nodejs /app/data
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static

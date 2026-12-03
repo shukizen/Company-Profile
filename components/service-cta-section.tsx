@@ -1,17 +1,24 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { WhatsAppMark } from "@/components/whatsapp-mark";
+import { buildWhatsAppLink, defaultSiteSettings } from "@/lib/default-data";
 
 interface ServiceCtaSectionProps {
   serviceTitle: string;
   slug: string;
+  whatsappNumber?: string;
+  ctaPrimaryLabel?: string;
 }
 
-/** Compact CTA banner on /layanan/[slug] straddling seamlessly from #06245a references into the dark footer. */
-export function ServiceCtaSection({ serviceTitle, slug }: ServiceCtaSectionProps) {
+export function ServiceCtaSection({
+  serviceTitle,
+  slug,
+  whatsappNumber = defaultSiteSettings.whatsapp_number,
+  ctaPrimaryLabel = defaultSiteSettings.cta_primary_label,
+}: ServiceCtaSectionProps) {
   const lowerTitle = serviceTitle.toLowerCase();
   const waMessage = `Halo JCPWebSolutions, saya ingin konsultasi mengenai layanan ${serviceTitle}.`;
-  const waHref = `https://wa.me/6285600604388?text=${encodeURIComponent(waMessage)}`;
+  const waHref = buildWhatsAppLink(whatsappNumber, waMessage);
   const fadeId = `serviceCtaGridFade-${slug}`;
   const maskId = `serviceCtaGridMask-${slug}`;
   const patternId = `serviceCtaGridPattern-${slug}`;
@@ -84,7 +91,7 @@ export function ServiceCtaSection({ serviceTitle, slug }: ServiceCtaSectionProps
           <div className="service-cta-actions">
             <a className="service-cta-primary" href={waHref} target="_blank" rel="noreferrer">
               <WhatsAppMark className="whatsapp-mark" />
-              <span>Konsultasi via WhatsApp</span>
+              <span>{ctaPrimaryLabel}</span>
             </a>
             <Link className="service-cta-secondary" href="/#services">
               <span>Lihat layanan lain</span>
