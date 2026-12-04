@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ConfirmDeleteModal } from "@/components/admin/confirm-delete-modal";
 import type { CmsService, CmsServiceReference } from "@/lib/cms";
 
 interface ServicesManagerProps {
@@ -56,6 +57,7 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
   const [savingRef, setSavingRef] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [deletingRefId, setDeletingRefId] = useState<number | null>(null);
+  const [confirmDeleteRef, setConfirmDeleteRef] = useState<CmsServiceReference | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   function selectService(service: CmsService) {
@@ -244,9 +246,9 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
     }
   }
 
-  async function handleDeleteReference(ref: CmsServiceReference) {
-    if (!activeService) return;
-    if (!window.confirm(`Hapus referensi "${ref.name}" dari ${activeService.title}?`)) return;
+  async function confirmDeleteReference() {
+    if (!activeService || !confirmDeleteRef) return;
+    const ref = confirmDeleteRef;
     setFeedback(null);
     setDeletingRefId(ref.id);
     try {
@@ -268,6 +270,7 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
         setRefFormOpen(false);
       }
       setFeedback({ type: "success", text: `Referensi "${ref.name}" dihapus.` });
+      setConfirmDeleteRef(null);
       router.refresh();
     } catch {
       setFeedback({ type: "error", text: "Koneksi gagal saat menghapus referensi." });
@@ -598,7 +601,7 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
                         type="button"
                         className="adm-btn adm-btn-danger-ghost adm-btn-sm"
                         disabled={deletingRefId === ref.id}
-                        onClick={() => handleDeleteReference(ref)}
+                        onClick={() => setConfirmDeleteRef(ref)}
                         aria-label={`Hapus ${ref.name}`}
                       >
                         {deletingRefId === ref.id ? (
@@ -615,6 +618,17 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
           </div>
         )}
       </section>
+
+      <ConfirmDeleteModal
+        open={confirmDeleteRef !== null}
+        title="Hapus Referensi Layanan?"
+        itemName={confirmDeleteRef ? `${confirmDeleteRef.name} (${activeService.title})` : ""}
+        description="Referensi atau proyek ini akan dihapus permanen dari halaman layanan dan tidak bisa dikembalikan."
+        confirmLabel="Hapus Referensi"
+        busy={confirmDeleteRef !== null && deletingRefId === confirmDeleteRef.id}
+        onCancel={() => setConfirmDeleteRef(null)}
+        onConfirm={confirmDeleteReference}
+      />
     </div>
   );
 }

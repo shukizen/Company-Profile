@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ConfirmDeleteModal } from "@/components/admin/confirm-delete-modal";
 import { buildWhatsAppLink } from "@/lib/default-data";
 
 export interface AdminLeadItem {
@@ -55,6 +56,7 @@ export function LeadsManager({ initialLeads, serviceOptions }: LeadsManagerProps
   const [search, setSearch] = useState("");
   const [savingId, setSavingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeleteLead, setConfirmDeleteLead] = useState<AdminLeadItem | null>(null);
   const [notesDrafts, setNotesDrafts] = useState<Record<number, string>>(() =>
     Object.fromEntries(initialLeads.map((l) => [l.id, l.notes])),
   );
@@ -124,10 +126,9 @@ export function LeadsManager({ initialLeads, serviceOptions }: LeadsManagerProps
     }
   }
 
-  async function handleDelete(lead: AdminLeadItem) {
-    if (!window.confirm(`Hapus lead dari "${lead.name}"? Tindakan ini tidak bisa dibatalkan.`)) {
-      return;
-    }
+  async function confirmDelete() {
+    if (!confirmDeleteLead) return;
+    const lead = confirmDeleteLead;
     setFeedback(null);
     setDeletingId(lead.id);
     try {
@@ -139,6 +140,7 @@ export function LeadsManager({ initialLeads, serviceOptions }: LeadsManagerProps
       }
       setLeads((prev) => prev.filter((item) => item.id !== lead.id));
       setFeedback({ type: "success", text: `Lead "${lead.name}" dihapus.` });
+      setConfirmDeleteLead(null);
       router.refresh();
     } catch {
       setFeedback({ type: "error", text: "Koneksi gagal saat menghapus lead." });
@@ -440,7 +442,7 @@ export function LeadsManager({ initialLeads, serviceOptions }: LeadsManagerProps
                       <button
                         type="button"
                         className="adm-btn adm-btn-danger-ghost adm-btn-sm"
-                        onClick={() => handleDelete(lead)}
+                        onClick={() => setConfirmDeleteLead(lead)}
                         disabled={isBusy}
                         aria-label={`Hapus lead ${lead.name}`}
                       >
@@ -489,6 +491,17 @@ export function LeadsManager({ initialLeads, serviceOptions }: LeadsManagerProps
           </div>
         )}
       </section>
+
+      <ConfirmDeleteModal
+        open={confirmDeleteLead !== null}
+        title="Hapus Lead Konsultasi?"
+        itemName={confirmDeleteLead ? `${confirmDeleteLead.name} (${confirmDeleteLead.whatsapp})` : ""}
+        description="Data lead konsultasi beserta catatan follow-up akan dihapus permanen dan tidak bisa dikembalikan."
+        confirmLabel="Hapus Lead"
+        busy={confirmDeleteLead !== null && deletingId === confirmDeleteLead.id}
+        onCancel={() => setConfirmDeleteLead(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

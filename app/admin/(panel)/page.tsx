@@ -107,10 +107,10 @@ export default async function AdminDashboardPage() {
             <Briefcase size={18} aria-hidden="true" />
           </div>
           <p className="adm-stat-value">
-            {totalHomeProjects} <span className="adm-stat-sub">/ {totalReferences} layanan</span>
+            {totalHomeProjects} <span className="adm-stat-sub">/ {totalReferences} referensi</span>
           </p>
           <p className="adm-stat-note">
-            {totalHomeProjects} di carousel beranda &amp; {totalServices} jenis layanan aktif
+            {totalHomeProjects} proyek beranda &amp; {totalServices} jenis layanan aktif
           </p>
         </article>
 

@@ -247,6 +247,7 @@ export default async function HomePage() {
                       <WhatsAppMark className="whatsapp-mark" />
                       <span>{settings.cta_primary_label}</span>
                     </a>
+                    <ConsultationForm services={navServiceItems} />
                   </div>
                   <div className="contact-channels" aria-label="Saluran kontak langsung">
                     <a className="contact-channel" href={waHref} target="_blank" rel="noreferrer">
@@ -291,7 +292,6 @@ export default async function HomePage() {
                     </div>
                   </div>
                 </div>
-                <ConsultationForm services={navServiceItems} />
               </div>
             </div>
           </div>

@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ConfirmDeleteModal } from "@/components/admin/confirm-delete-modal";
 import type { CmsHomeProject } from "@/lib/cms";
 
 interface ProjectsManagerProps {
@@ -51,6 +52,7 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState<CmsHomeProject | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const filteredProjects = useMemo(() => {
@@ -175,8 +177,9 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
     }
   }
 
-  async function handleDelete(project: CmsHomeProject) {
-    if (!window.confirm(`Hapus "${project.title}" dari carousel beranda?`)) return;
+  async function confirmDelete() {
+    if (!confirmDeleteProject) return;
+    const project = confirmDeleteProject;
     setFeedback(null);
     setDeletingId(project.id);
     try {
@@ -192,6 +195,7 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
         setFormOpen(false);
       }
       setFeedback({ type: "success", text: `Proyek "${project.title}" dihapus dari beranda.` });
+      setConfirmDeleteProject(null);
       router.refresh();
     } catch {
       setFeedback({ type: "error", text: "Koneksi gagal saat menghapus proyek." });
@@ -452,7 +456,7 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
                         type="button"
                         className="adm-btn adm-btn-danger-ghost adm-btn-sm"
                         disabled={deletingId === project.id}
-                        onClick={() => handleDelete(project)}
+                        onClick={() => setConfirmDeleteProject(project)}
                         aria-label={`Hapus ${project.title}`}
                       >
                         {deletingId === project.id ? (
@@ -469,6 +473,17 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
           </div>
         )}
       </section>
+
+      <ConfirmDeleteModal
+        open={confirmDeleteProject !== null}
+        title="Hapus Proyek Beranda?"
+        itemName={confirmDeleteProject?.title ?? ""}
+        description="Proyek ini akan langsung dihapus dari carousel beranda (#projects) dan tidak dapat dikembalikan."
+        confirmLabel="Hapus Proyek"
+        busy={confirmDeleteProject !== null && deletingId === confirmDeleteProject.id}
+        onCancel={() => setConfirmDeleteProject(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

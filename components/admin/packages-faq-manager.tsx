@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { ConfirmDeleteModal } from "@/components/admin/confirm-delete-modal";
 import type { CmsFaqItem, CmsPackageScheme } from "@/lib/cms";
 
 interface PackagesFaqManagerProps {
@@ -57,12 +58,14 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
   const [pkgForm, setPkgForm] = useState<PackageFormState>(EMPTY_PKG_FORM);
   const [savingPkg, setSavingPkg] = useState(false);
   const [deletingPkgId, setDeletingPkgId] = useState<number | null>(null);
+  const [confirmDeletePkg, setConfirmDeletePkg] = useState<CmsPackageScheme | null>(null);
 
   const [faqs, setFaqs] = useState<CmsFaqItem[]>(initialFaqs);
   const [faqFormOpen, setFaqFormOpen] = useState(false);
   const [faqForm, setFaqForm] = useState<FaqFormState>(EMPTY_FAQ_FORM);
   const [savingFaq, setSavingFaq] = useState(false);
   const [deletingFaqId, setDeletingFaqId] = useState<number | null>(null);
+  const [confirmDeleteFaqItem, setConfirmDeleteFaqItem] = useState<CmsFaqItem | null>(null);
 
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -176,8 +179,9 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
     }
   }
 
-  async function handleDeletePackage(pkg: CmsPackageScheme) {
-    if (!window.confirm(`Hapus skema "${pkg.title}" dari beranda?`)) return;
+  async function confirmDeletePackage() {
+    if (!confirmDeletePkg) return;
+    const pkg = confirmDeletePkg;
     setFeedback(null);
     setDeletingPkgId(pkg.id);
     try {
@@ -193,6 +197,7 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
         setPkgFormOpen(false);
       }
       setFeedback({ type: "success", text: `Skema "${pkg.title}" dihapus.` });
+      setConfirmDeletePkg(null);
       router.refresh();
     } catch {
       setFeedback({ type: "error", text: "Koneksi gagal saat menghapus skema." });
@@ -262,8 +267,9 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
     }
   }
 
-  async function handleDeleteFaq(faq: CmsFaqItem) {
-    if (!window.confirm(`Hapus pertanyaan "${faq.question}"?`)) return;
+  async function confirmDeleteFaq() {
+    if (!confirmDeleteFaqItem) return;
+    const faq = confirmDeleteFaqItem;
     setFeedback(null);
     setDeletingFaqId(faq.id);
     try {
@@ -279,6 +285,7 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
         setFaqFormOpen(false);
       }
       setFeedback({ type: "success", text: "FAQ dihapus." });
+      setConfirmDeleteFaqItem(null);
       router.refresh();
     } catch {
       setFeedback({ type: "error", text: "Koneksi gagal saat menghapus FAQ." });
@@ -527,7 +534,7 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
                       type="button"
                       className="adm-btn adm-btn-danger-ghost adm-btn-sm"
                       disabled={deletingPkgId === pkg.id}
-                      onClick={() => handleDeletePackage(pkg)}
+                      onClick={() => setConfirmDeletePkg(pkg)}
                       aria-label={`Hapus skema ${pkg.title}`}
                     >
                       {deletingPkgId === pkg.id ? (
@@ -645,7 +652,7 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
                       type="button"
                       className="adm-btn adm-btn-danger-ghost adm-btn-sm"
                       disabled={deletingFaqId === faq.id}
-                      onClick={() => handleDeleteFaq(faq)}
+                      onClick={() => setConfirmDeleteFaqItem(faq)}
                       aria-label={`Hapus FAQ ${faq.question}`}
                     >
                       {deletingFaqId === faq.id ? (
@@ -661,6 +668,28 @@ export function PackagesFaqManager({ initialPackages, initialFaqs }: PackagesFaq
           )}
         </section>
       )}
+
+      <ConfirmDeleteModal
+        open={confirmDeletePkg !== null}
+        title="Hapus Skema Website?"
+        itemName={confirmDeletePkg?.title ?? ""}
+        description="Skema website ini akan dihapus permanen dari halaman beranda (#packages)."
+        confirmLabel="Hapus Skema"
+        busy={confirmDeletePkg !== null && deletingPkgId === confirmDeletePkg.id}
+        onCancel={() => setConfirmDeletePkg(null)}
+        onConfirm={confirmDeletePackage}
+      />
+
+      <ConfirmDeleteModal
+        open={confirmDeleteFaqItem !== null}
+        title="Hapus Pertanyaan FAQ?"
+        itemName={confirmDeleteFaqItem?.question ?? ""}
+        description="Pertanyaan beserta jawabannya akan dihapus permanen dari daftar FAQ beranda."
+        confirmLabel="Hapus FAQ"
+        busy={confirmDeleteFaqItem !== null && deletingFaqId === confirmDeleteFaqItem.id}
+        onCancel={() => setConfirmDeleteFaqItem(null)}
+        onConfirm={confirmDeleteFaq}
+      />
     </div>
   );
 }
