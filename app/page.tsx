@@ -15,6 +15,7 @@ import { ProcessWorkflow } from "@/components/process-workflow";
 import { ProjectCarousel } from "@/components/project-carousel";
 import { ScrollTransitions } from "@/components/scroll-transitions";
 import { ServiceMarquee } from "@/components/service-marquee";
+import { ShimmerImage } from "@/components/shimmer-image";
 import { SiteNav } from "@/components/site-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { ServicesGrid } from "@/components/services-grid";
@@ -131,13 +132,12 @@ export default async function HomePage() {
                     aria-label={`Pratinjau ${project.title}`}
                   >
                     {project.imageUrl ? (
-                      <img
+                      <ShimmerImage
                         src={project.imageUrl}
                         alt=""
-                        aria-hidden="true"
+                        ariaHidden
                         width={1470}
                         height={720}
-                        loading="lazy"
                       />
                     ) : null}
                     <span className="concept-label">{project.badgeLabel}</span>

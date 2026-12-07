@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Briefcase,
   ExternalLink,
@@ -23,6 +23,8 @@ interface AdminShellProps {
   children: ReactNode;
 }
 
+const SIDEBAR_STORAGE_KEY = "jcp_adm_sidebar_collapsed";
+
 const navItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/leads", label: "Lead Konsultasi", icon: Inbox, exact: false, showBadge: true },
@@ -36,7 +38,19 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
+        setCollapsed(true);
+      }
+    } catch {
+      // Ignore storage access restrictions in private contexts.
+    }
+  }, []);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -45,11 +59,31 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
   useEffect(() => {
     if (!sidebarOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSidebarOpen(false);
+      if (event.key === "Escape") {
+        setSidebarOpen(false);
+        mobileMenuBtnRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sidebarOpen]);
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage write errors.
+      }
+      return next;
+    });
+  }
+
+  function closeMobileSidebar() {
+    setSidebarOpen(false);
+    mobileMenuBtnRef.current?.focus();
+  }
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -62,35 +96,51 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
   }
 
   return (
-    <div className="adm-layout">
+    <div className={`adm-layout${collapsed ? " is-collapsed" : ""}`}>
       {sidebarOpen ? (
         <button
           type="button"
           className="adm-backdrop"
           aria-label="Tutup menu samping"
-          onClick={() => setSidebarOpen(false)}
+          onClick={closeMobileSidebar}
         />
       ) : null}
 
-      <aside className={`adm-sidebar${sidebarOpen ? " is-open" : ""}`} aria-label="Navigasi admin">
+      <aside
+        className={`adm-sidebar${sidebarOpen ? " is-open" : ""}${collapsed ? " is-collapsed" : ""}`}
+        aria-label="Navigasi admin"
+      >
         <div className="adm-sidebar-head">
+          <button
+            type="button"
+            className="adm-collapse-btn"
+            aria-expanded={!collapsed}
+            aria-controls="adm-sidebar-nav"
+            aria-label={collapsed ? "Perluas sidebar admin" : "Ciutkan sidebar ke tampilan ikon"}
+            title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+            onClick={toggleCollapsed}
+          >
+            <Menu size={20} aria-hidden="true" />
+          </button>
+
           <Link href="/admin" className="adm-brand">
-            <Image src="/logo.png" alt="JCPWebSolutions" width={46} height={29} />
+            <Image src="/logo.png" alt="JCPWebSolutions" width={42} height={26} />
             <span className="adm-brand-text">
               <strong>JCP</strong>Admin
             </span>
           </Link>
+
           <button
             type="button"
             className="adm-sidebar-close"
             aria-label="Tutup navigasi"
-            onClick={() => setSidebarOpen(false)}
+            onClick={closeMobileSidebar}
           >
             <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="adm-nav" aria-label="Menu utama admin">
+        <nav className="adm-nav" id="adm-sidebar-nav" aria-label="Menu utama admin">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.exact
@@ -103,9 +153,11 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
                 href={item.href}
                 className={`adm-nav-link${active ? " is-active" : ""}`}
                 aria-current={active ? "page" : undefined}
+                data-tooltip={item.label}
+                title={collapsed ? item.label : undefined}
               >
-                <Icon size={18} aria-hidden="true" />
-                <span>{item.label}</span>
+                <Icon className="adm-nav-icon" size={19} aria-hidden="true" />
+                <span className="adm-nav-label">{item.label}</span>
                 {"showBadge" in item && item.showBadge && newLeadCount > 0 ? (
                   <span className="adm-nav-badge" aria-label={`${newLeadCount} lead baru`}>
                     {newLeadCount}
@@ -122,17 +174,19 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
             target="_blank"
             rel="noreferrer"
             className="adm-nav-link adm-nav-subtle"
+            data-tooltip="Buka Website Publik"
+            title={collapsed ? "Buka Website Publik" : undefined}
           >
-            <ExternalLink size={17} aria-hidden="true" />
-            <span>Buka Website Publik</span>
+            <ExternalLink className="adm-nav-icon" size={18} aria-hidden="true" />
+            <span className="adm-nav-label">Buka Website Publik</span>
           </a>
 
           <div className="adm-user-box">
-            <div className="adm-user-meta">
+            <div className="adm-user-meta" title={collapsed ? `${username} (Administrator)` : undefined}>
               <span className="adm-user-avatar" aria-hidden="true">
                 {username.slice(0, 1).toUpperCase()}
               </span>
-              <div>
+              <div className="adm-user-copy">
                 <p className="adm-user-name">{username}</p>
                 <p className="adm-user-role">Administrator</p>
               </div>
@@ -143,10 +197,11 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
               onClick={handleLogout}
               disabled={loggingOut}
               aria-label="Keluar dari admin"
+              data-tooltip="Keluar"
               title="Keluar"
             >
-              <LogOut size={16} aria-hidden="true" />
-              <span>Keluar</span>
+              <LogOut className="adm-nav-icon" size={17} aria-hidden="true" />
+              <span className="adm-logout-label">Keluar</span>
             </button>
           </div>
         </div>
@@ -155,6 +210,7 @@ export function AdminShell({ username, newLeadCount, children }: AdminShellProps
       <div className="adm-content-col">
         <header className="adm-topbar">
           <button
+            ref={mobileMenuBtnRef}
             type="button"
             className="adm-menu-btn"
             aria-label="Buka menu navigasi"

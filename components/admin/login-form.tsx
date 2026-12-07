@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2, LockKeyhole } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 
 interface LoginFormProps {
   nextPath?: string;
@@ -10,18 +10,23 @@ interface LoginFormProps {
 
 export function AdminLoginForm({ nextPath }: LoginFormProps) {
   const router = useRouter();
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  function syncCapsLock(event: KeyboardEvent<HTMLInputElement>) {
+    setCapsLockOn(event.getModifierState("CapsLock"));
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
     if (!username.trim() || !password) {
-      setError("Masukkan username dan password admin.");
+      setError("Username dan password wajib diisi sebelum melanjutkan.");
       return;
     }
 
@@ -35,7 +40,7 @@ export function AdminLoginForm({ nextPath }: LoginFormProps) {
 
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        setError(data.error || "Login gagal. Periksa kembali kredensial Anda.");
+        setError(data.error || "Kredensial tidak sesuai. Periksa kembali username dan password Anda.");
         setSubmitting(false);
         return;
       }
@@ -47,7 +52,7 @@ export function AdminLoginForm({ nextPath }: LoginFormProps) {
       router.push(target);
       router.refresh();
     } catch {
-      setError("Tidak dapat terhubung ke server. Silakan coba lagi.");
+      setError("Koneksi ke server terputus. Periksa jaringan Anda lalu coba kembali.");
       setSubmitting(false);
     }
   }
@@ -55,29 +60,32 @@ export function AdminLoginForm({ nextPath }: LoginFormProps) {
   return (
     <form className="adm-login-form" onSubmit={handleSubmit} noValidate>
       {error ? (
-        <div className="adm-alert adm-alert-error" role="alert">
-          {error}
+        <div className="adm-login-error" role="alert">
+          <AlertCircle size={18} aria-hidden="true" />
+          <span>{error}</span>
         </div>
       ) : null}
 
-      <div className="adm-field">
+      <div className="adm-login-field">
         <label htmlFor="admin-username">Username</label>
         <input
           id="admin-username"
           name="username"
           type="text"
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           required
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           disabled={submitting}
-          placeholder="admin"
+          placeholder="Masukkan username pengurus"
         />
       </div>
 
-      <div className="adm-field">
+      <div className="adm-login-field">
         <label htmlFor="admin-password">Password</label>
-        <div className="adm-password-wrap">
+        <div className="adm-login-password-wrap">
           <input
             id="admin-password"
             name="password"
@@ -86,32 +94,42 @@ export function AdminLoginForm({ nextPath }: LoginFormProps) {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={syncCapsLock}
+            onKeyUp={syncCapsLock}
+            onBlur={() => setCapsLockOn(false)}
             disabled={submitting}
-            placeholder="Masukkan password admin"
+            placeholder="Masukkan password"
           />
           <button
             type="button"
-            className="adm-password-toggle"
+            className="adm-login-pw-toggle"
             aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+            aria-pressed={showPassword}
             onClick={() => setShowPassword((prev) => !prev)}
             disabled={submitting}
           >
-            {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+            {showPassword ? (
+              <EyeOff size={18} aria-hidden="true" />
+            ) : (
+              <Eye size={18} aria-hidden="true" />
+            )}
           </button>
         </div>
+        {capsLockOn ? (
+          <p className="adm-login-capslock" role="status">
+            Tombol Caps Lock sedang aktif pada papan ketik Anda.
+          </p>
+        ) : null}
       </div>
 
-      <button type="submit" className="adm-btn adm-btn-primary adm-btn-full" disabled={submitting}>
+      <button type="submit" className="adm-login-submit" disabled={submitting}>
         {submitting ? (
           <>
-            <Loader2 size={17} className="adm-spin" aria-hidden="true" />
-            <span>Memeriksa sesi...</span>
+            <Loader2 size={18} className="adm-spin" aria-hidden="true" />
+            <span>Memverifikasi kredensial...</span>
           </>
         ) : (
-          <>
-            <LockKeyhole size={17} aria-hidden="true" />
-            <span>Masuk ke Panel Admin</span>
-          </>
+          <span>Masuk ke Ruang Kendali</span>
         )}
       </button>
     </form>

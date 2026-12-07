@@ -17,6 +17,29 @@ interface LoginPageProps {
   searchParams: Promise<{ next?: string }>;
 }
 
+const adminModules = [
+  {
+    code: "01",
+    title: "Lead Konsultasi",
+    desc: "Pantau pesan masuk dari formulir situs dan tindak lanjuti ke WhatsApp.",
+  },
+  {
+    code: "02",
+    title: "Proyek & Layanan",
+    desc: "Kelola 6 halaman layanan beserta koleksi situs rujukan di beranda.",
+  },
+  {
+    code: "03",
+    title: "Skema & FAQ",
+    desc: "Perbarui cakupan skema pengerjaan website dan daftar tanya jawab.",
+  },
+  {
+    code: "04",
+    title: "Pengaturan Studio",
+    desc: "Atur nomor WhatsApp, surel, jam operasional, dan alamat studio.",
+  },
+] as const;
+
 export default async function AdminLoginPage({ searchParams }: LoginPageProps) {
   const session = await getAdminSession();
   if (session) {
@@ -24,34 +47,109 @@ export default async function AdminLoginPage({ searchParams }: LoginPageProps) {
   }
 
   const params = await searchParams;
-  const nextPath = typeof params.next === "string" ? params.next : undefined;
+  const nextPath =
+    typeof params.next === "string" &&
+    params.next.startsWith("/admin") &&
+    params.next !== "/admin/login"
+      ? params.next
+      : undefined;
 
   return (
-    <div className="adm-login-shell">
-      <div className="adm-login-card">
-        <div className="adm-login-brand">
-          <Image src="/logo.png" alt="JCPWebSolutions" width={56} height={35} priority />
-          <div>
-            <p className="adm-login-kicker">PANEL ADMIN</p>
-            <h1>
+    <div className="adm-login-layout">
+      <aside className="adm-login-showcase" aria-label="Informasi ruang kendali admin">
+        <div className="adm-login-showcase-top">
+          <Link href="/" className="adm-login-brand-dark">
+            <Image
+              src="/logo.png"
+              alt=""
+              width={50}
+              height={32}
+              loading="eager"
+              fetchPriority="high"
+            />
+            <span className="adm-login-wordmark">
               <strong>JCP</strong>WebSolutions
-            </h1>
-          </div>
+            </span>
+          </Link>
+          <span className="adm-login-unit">PT Jogja Creative Production</span>
         </div>
 
-        <p className="adm-login-desc">
-          Masuk untuk mengelola lead konsultasi, daftar layanan dan referensi proyek, skema website, FAQ, serta pengaturan kontak.
-        </p>
+        <div className="adm-login-showcase-body">
+          <div className="adm-login-interlock" aria-hidden="true" />
+          <p className="adm-login-showcase-title">
+            Ruang kendali konten situs &amp; konsultasi calon klien.
+          </p>
+          <p className="adm-login-showcase-lead">
+            Seluruh pembaruan yang disimpan melalui panel ini langsung diterapkan ke halaman publik JCPWebSolutions.
+          </p>
 
-        <AdminLoginForm nextPath={nextPath} />
+          <dl className="adm-login-modules" aria-label="Modul pengelolaan situs">
+            {adminModules.map((mod) => (
+              <div className="adm-login-module" key={mod.code}>
+                <dt>
+                  <span className="adm-login-module-code">{mod.code}</span>
+                  <span>{mod.title}</span>
+                </dt>
+                <dd>{mod.desc}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
 
-        <div className="adm-login-foot">
-          <Link href="/" className="adm-back-link">
-            <ArrowLeft size={15} aria-hidden="true" />
+        <div className="adm-login-showcase-foot">
+          <Link href="/" className="adm-login-public-link">
+            <ArrowLeft size={16} aria-hidden="true" />
             <span>Kembali ke situs publik</span>
           </Link>
+          <span className="adm-login-location">Yogyakarta, Indonesia</span>
         </div>
-      </div>
+      </aside>
+
+      <main className="adm-login-main" id="main">
+        <div className="adm-login-box">
+          <div className="adm-login-mobile-brand">
+            <Image
+              src="/logo.png"
+              alt=""
+              width={44}
+              height={28}
+              loading="eager"
+              fetchPriority="high"
+            />
+            <span>
+              <strong>JCP</strong>WebSolutions
+            </span>
+          </div>
+
+          <div className="adm-login-head">
+            <div className="adm-login-kicker-row">
+              <span className="adm-login-interlock-sm" aria-hidden="true" />
+              <span className="adm-login-kicker">AUTENTIKASI PENGURUS</span>
+            </div>
+            <h1>Masuk ke Panel Admin</h1>
+            <p className="adm-login-desc">
+              Masukkan kredensial administrator untuk mengakses pengelolaan konten dan data konsultasi.
+            </p>
+            {nextPath ? (
+              <p className="adm-login-redirect-note">
+                Setelah masuk, Anda akan diarahkan ke <code>{nextPath}</code>.
+              </p>
+            ) : null}
+          </div>
+
+          <AdminLoginForm nextPath={nextPath} />
+
+          <div className="adm-login-foot">
+            <p className="adm-login-security-note">
+              Akses terbatas khusus tim internal PT Jogja Creative Production.
+            </p>
+            <Link href="/" className="adm-back-link adm-login-mobile-back">
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>Kembali ke situs publik</span>
+            </Link>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }
