@@ -1,10 +1,20 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
+  GripVertical,
   ImagePlus,
   Loader2,
   Pencil,
@@ -37,6 +47,26 @@ const EMPTY_REF_FORM: RefFormState = {
   previewImage: "",
 };
 
+function reorderReferences(
+  list: CmsServiceReference[],
+  fromIndex: number,
+  toIndex: number,
+): CmsServiceReference[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length
+  ) {
+    return list;
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next.map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+}
+
 export function ServicesManager({ initialServices }: ServicesManagerProps) {
   const router = useRouter();
   const [services, setServices] = useState<CmsService[]>(initialServices);
@@ -60,6 +90,254 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
   const [confirmDeleteRef, setConfirmDeleteRef] = useState<CmsServiceReference | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverId, setDragOverId] = useState<number | null>(null);
+  const [recentlyMovedId, setRecentlyMovedId] = useState<number | null>(null);
+  const [reorderStateByService, setReorderStateByService] = useState<
+    Record<number, "idle" | "saving" | "saved">
+  >({});
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+
+  const lastSavedRefsRef = useRef<Map<number, CmsServiceReference[]>>(
+    new Map(initialServices.map((svc) => [svc.id, svc.references])),
+  );
+  const savingServiceIdsRef = useRef<Set<number>>(new Set());
+  const pendingOrdersRef = useRef<Map<number, number[]>>(new Map());
+  const savedTimersRef = useRef<Map<number, number>>(new Map());
+  const movedTimerRef = useRef<number | null>(null);
+  const moveBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    const savedTimers = savedTimersRef.current;
+    return () => {
+      savedTimers.forEach((timerId) => window.clearTimeout(timerId));
+      savedTimers.clear();
+      if (movedTimerRef.current !== null) {
+        window.clearTimeout(movedTimerRef.current);
+      }
+    };
+  }, []);
+
+  function announce(message: string) {
+    setLiveAnnouncement("");
+    window.requestAnimationFrame(() => {
+      setLiveAnnouncement(message);
+    });
+  }
+
+  function flashMovedCard(refId: number) {
+    setRecentlyMovedId(refId);
+    if (movedTimerRef.current !== null) {
+      window.clearTimeout(movedTimerRef.current);
+    }
+    movedTimerRef.current = window.setTimeout(() => {
+      setRecentlyMovedId(null);
+      movedTimerRef.current = null;
+    }, 900);
+  }
+
+  function setMoveButtonRef(key: string, node: HTMLButtonElement | null) {
+    if (node) {
+      moveBtnRefs.current.set(key, node);
+    } else {
+      moveBtnRefs.current.delete(key);
+    }
+  }
+
+  function setServiceReorderState(serviceId: number, state: "idle" | "saving" | "saved") {
+    setReorderStateByService((prev) => ({ ...prev, [serviceId]: state }));
+  }
+
+  async function flushServiceOrderQueue(serviceId: number) {
+    if (savingServiceIdsRef.current.has(serviceId)) return;
+    savingServiceIdsRef.current.add(serviceId);
+    setServiceReorderState(serviceId, "saving");
+
+    const existingTimer = savedTimersRef.current.get(serviceId);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      savedTimersRef.current.delete(serviceId);
+    }
+
+    let hadError = false;
+    let errorMessage = "";
+    let latestServerRefs: CmsServiceReference[] | null = null;
+
+    try {
+      while (pendingOrdersRef.current.has(serviceId)) {
+        const orderedIds = pendingOrdersRef.current.get(serviceId)!;
+        pendingOrdersRef.current.delete(serviceId);
+
+        const response = await fetch("/api/admin/references/reorder", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ serviceId, orderedIds }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          references?: CmsServiceReference[];
+          error?: string;
+        };
+
+        if (!response.ok || !Array.isArray(data.references)) {
+          hadError = true;
+          errorMessage = data.error || "Gagal menyimpan urutan referensi layanan.";
+          break;
+        }
+
+        latestServerRefs = data.references.map((ref) => ({
+          ...ref,
+          previewImage: ref.previewImage || undefined,
+        }));
+        lastSavedRefsRef.current.set(serviceId, latestServerRefs);
+      }
+    } catch {
+      hadError = true;
+      errorMessage = "Koneksi gagal saat menyimpan urutan referensi.";
+    } finally {
+      savingServiceIdsRef.current.delete(serviceId);
+    }
+
+    if (hadError) {
+      pendingOrdersRef.current.delete(serviceId);
+      const fallbackRefs = lastSavedRefsRef.current.get(serviceId);
+      if (fallbackRefs) {
+        setServices((prev) =>
+          prev.map((svc) => (svc.id === serviceId ? { ...svc, references: fallbackRefs } : svc)),
+        );
+      }
+      setServiceReorderState(serviceId, "idle");
+      setFeedback({
+        type: "error",
+        text: `${errorMessage} Urutan dikembalikan ke posisi tersimpan terakhir.`,
+      });
+      announce("Gagal menyimpan urutan referensi. Urutan dikembalikan ke posisi terakhir.");
+      return;
+    }
+
+    if (pendingOrdersRef.current.has(serviceId)) {
+      void flushServiceOrderQueue(serviceId);
+      return;
+    }
+
+    if (latestServerRefs) {
+      const confirmedRefs = latestServerRefs;
+      setServices((prev) =>
+        prev.map((svc) => (svc.id === serviceId ? { ...svc, references: confirmedRefs } : svc)),
+      );
+    }
+
+    setServiceReorderState(serviceId, "saved");
+    router.refresh();
+    const timerId = window.setTimeout(() => {
+      setServiceReorderState(serviceId, "idle");
+      savedTimersRef.current.delete(serviceId);
+    }, 2600);
+    savedTimersRef.current.set(serviceId, timerId);
+  }
+
+  function applyReorderReference(
+    fromIndex: number,
+    toIndex: number,
+    focusDirection?: "prev" | "next",
+  ) {
+    if (!activeService || activeService.references.length <= 1) return;
+    const movedRef = activeService.references[fromIndex];
+    if (!movedRef || fromIndex === toIndex) return;
+
+    const serviceId = activeService.id;
+    const nextRefs = reorderReferences(activeService.references, fromIndex, toIndex);
+    setServices((prev) =>
+      prev.map((svc) => (svc.id === serviceId ? { ...svc, references: nextRefs } : svc)),
+    );
+    setFeedback(null);
+    flashMovedCard(movedRef.id);
+
+    const itemTypeLabel = activeService.slug === "website-custom" ? "Proyek" : "Referensi";
+    announce(
+      `${itemTypeLabel} ${movedRef.name} dipindahkan ke urutan ${toIndex + 1} dari ${nextRefs.length}.`,
+    );
+
+    if (focusDirection) {
+      window.requestAnimationFrame(() => {
+        const hitStart = focusDirection === "prev" && toIndex === 0;
+        const hitEnd = focusDirection === "next" && toIndex === nextRefs.length - 1;
+        const targetDirection = hitStart
+          ? "next"
+          : hitEnd
+            ? "prev"
+            : focusDirection;
+        const button = moveBtnRefs.current.get(`${movedRef.id}:${targetDirection}`);
+        button?.focus();
+      });
+    }
+
+    pendingOrdersRef.current.set(
+      serviceId,
+      nextRefs.map((item) => item.id),
+    );
+    void flushServiceOrderQueue(serviceId);
+  }
+
+  function handleDragStart(event: DragEvent<HTMLElement>, refId: number, canReorder: boolean) {
+    if (!canReorder) {
+      event.preventDefault();
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, input, textarea, select")) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(refId));
+    setDraggingId(refId);
+    setDragOverId(null);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLElement>, targetId: number, canReorder: boolean) {
+    if (!canReorder || draggingId === null) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (draggingId === targetId) {
+      if (dragOverId !== null) setDragOverId(null);
+      return;
+    }
+    if (dragOverId !== targetId) {
+      setDragOverId(targetId);
+    }
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLElement>, targetId: number) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      return;
+    }
+    if (dragOverId === targetId) {
+      setDragOverId(null);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLElement>, targetId: number, canReorder: boolean) {
+    event.preventDefault();
+    const rawId = event.dataTransfer.getData("text/plain");
+    const sourceId = draggingId ?? Number.parseInt(rawId, 10);
+    setDraggingId(null);
+    setDragOverId(null);
+
+    if (!activeService || !canReorder || !Number.isInteger(sourceId) || sourceId === targetId) {
+      return;
+    }
+    const fromIndex = activeService.references.findIndex((item) => item.id === sourceId);
+    const toIndex = activeService.references.findIndex((item) => item.id === targetId);
+    if (fromIndex !== -1 && toIndex !== -1) {
+      applyReorderReference(fromIndex, toIndex);
+    }
+  }
+
+  function handleDragEnd() {
+    setDraggingId(null);
+    setDragOverId(null);
+  }
+
   function selectService(service: CmsService) {
     setSelectedId(service.id);
     setTitle(service.title);
@@ -70,6 +348,9 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
     setExamplesText(service.examples.join("\n"));
     setRefFormOpen(false);
     setRefForm(EMPTY_REF_FORM);
+    setDraggingId(null);
+    setDragOverId(null);
+    setRecentlyMovedId(null);
     setFeedback(null);
   }
 
@@ -223,9 +504,12 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
       setServices((prev) =>
         prev.map((svc) => {
           if (svc.id !== activeService.id) return svc;
-          const nextRefs = isEdit
-            ? svc.references.map((r) => (r.id === savedRef.id ? savedRef : r))
-            : [...svc.references, savedRef];
+          const nextRefs = (
+            isEdit
+              ? svc.references.map((r) => (r.id === savedRef.id ? savedRef : r))
+              : [...svc.references, savedRef]
+          ).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+          lastSavedRefsRef.current.set(svc.id, nextRefs);
           return { ...svc, references: nextRefs };
         }),
       );
@@ -259,11 +543,12 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
         return;
       }
       setServices((prev) =>
-        prev.map((svc) =>
-          svc.id === activeService.id
-            ? { ...svc, references: svc.references.filter((r) => r.id !== ref.id) }
-            : svc,
-        ),
+        prev.map((svc) => {
+          if (svc.id !== activeService.id) return svc;
+          const nextRefs = svc.references.filter((r) => r.id !== ref.id);
+          lastSavedRefsRef.current.set(svc.id, nextRefs);
+          return { ...svc, references: nextRefs };
+        }),
       );
       if (refForm.id === ref.id) {
         setRefForm(EMPTY_REF_FORM);
@@ -290,6 +575,9 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
     );
   }
 
+  const canReorderRefs = activeService.references.length > 1;
+  const activeReorderState = reorderStateByService[activeService.id] ?? "idle";
+
   return (
     <div className="adm-page">
       <div className="adm-page-head">
@@ -297,7 +585,7 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
           <p className="adm-kicker">KONTEN LAYANAN</p>
           <h1>Layanan &amp; Referensi Proyek</h1>
           <p className="adm-subtitle">
-            Ubah informasi layanan dan kelola daftar referensi atau portofolio proyek yang tampil di setiap halaman layanan.
+            Ubah informasi layanan dan kelola serta atur urutan daftar referensi atau portofolio proyek yang tampil di setiap halaman layanan.
           </p>
         </div>
         <div className="adm-page-actions">
@@ -432,11 +720,24 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
       <section className="adm-panel" aria-labelledby="service-refs-heading">
         <div className="adm-panel-head">
           <div>
-            <h2 id="service-refs-heading">
-              {activeService.slug === "website-custom"
-                ? `Portofolio Proyek (${activeService.references.length})`
-                : `Daftar Referensi (${activeService.references.length})`}
-            </h2>
+            <div className="adm-proj-heading-row">
+              <h2 id="service-refs-heading">
+                {activeService.slug === "website-custom"
+                  ? `Portofolio Proyek (${activeService.references.length})`
+                  : `Daftar Referensi (${activeService.references.length})`}
+              </h2>
+              {activeReorderState === "saving" ? (
+                <span className="adm-proj-status-pill is-saving" role="status">
+                  <Loader2 size={13} className="adm-spin" aria-hidden="true" />
+                  <span>Menyimpan urutan...</span>
+                </span>
+              ) : activeReorderState === "saved" ? (
+                <span className="adm-proj-status-pill is-saved" role="status">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Urutan tersimpan</span>
+                </span>
+              ) : null}
+            </div>
             <p>Tampil pada grid referensi/proyek di halaman /layanan/{activeService.slug}.</p>
           </div>
           <button
@@ -558,6 +859,19 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
           </form>
         ) : null}
 
+        {canReorderRefs ? (
+          <p className="adm-proj-reorder-note">
+            <GripVertical size={15} aria-hidden="true" />
+            <span>
+              Seret kartu ke posisi tujuan, pilih nomor posisi, atau klik tombol panah untuk memindahkan urutan tampil di halaman layanan. Perubahan langsung tersimpan.
+            </span>
+          </p>
+        ) : null}
+
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {liveAnnouncement}
+        </div>
+
         {activeService.references.length === 0 ? (
           <div className="adm-empty">
             <h3>Belum ada referensi pada layanan ini</h3>
@@ -565,56 +879,169 @@ export function ServicesManager({ initialServices }: ServicesManagerProps) {
           </div>
         ) : (
           <div className="adm-ref-grid">
-            {activeService.references.map((ref) => (
-              <article key={ref.id} className="adm-ref-card">
-                <div className="adm-ref-thumb">
-                  {ref.previewImage ? (
-                    <img src={ref.previewImage} alt={ref.name} width={640} height={320} />
-                  ) : (
-                    <span className="adm-ref-thumb-empty">Tanpa gambar preview</span>
-                  )}
-                </div>
-                <div className="adm-ref-body">
-                  <span className="adm-ref-cat">{ref.category}</span>
-                  <h3>{ref.name}</h3>
-                  <p>{ref.note}</p>
-                  <div className="adm-ref-foot">
-                    <a
-                      href={ref.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="adm-inline-link"
+            {activeService.references.map((ref, index) => {
+              const position = index + 1;
+              const isDragging = draggingId === ref.id;
+              const isDropTarget = dragOverId === ref.id && draggingId !== null && draggingId !== ref.id;
+              const isJustMoved = recentlyMovedId === ref.id;
+
+              return (
+                <article
+                  key={ref.id}
+                  draggable={canReorderRefs}
+                  onDragStart={(event) => handleDragStart(event, ref.id, canReorderRefs)}
+                  onDragOver={(event) => handleDragOver(event, ref.id, canReorderRefs)}
+                  onDragLeave={(event) => handleDragLeave(event, ref.id)}
+                  onDrop={(event) => handleDrop(event, ref.id, canReorderRefs)}
+                  onDragEnd={handleDragEnd}
+                  className={[
+                    "adm-ref-card",
+                    "adm-proj-card",
+                    canReorderRefs ? "is-sortable" : "",
+                    isDragging ? "is-dragging" : "",
+                    isDropTarget ? "is-drop-target" : "",
+                    isJustMoved ? "is-just-moved" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  <div className="adm-proj-order-bar">
+                    <div
+                      className={`adm-proj-grip ${canReorderRefs ? "is-draggable" : ""}`}
+                      title={canReorderRefs ? "Seret kartu untuk memindahkan posisi" : undefined}
                     >
-                      <span>Buka situs</span>
-                      <ExternalLink size={13} aria-hidden="true" />
-                    </a>
-                    <div className="adm-ref-btns">
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-secondary adm-btn-sm"
-                        onClick={() => openEditReference(ref)}
+                      <GripVertical size={15} aria-hidden="true" />
+                      {isDropTarget ? (
+                        <span className="adm-proj-rank is-drop-badge">Lepas di #{position}</span>
+                      ) : canReorderRefs ? (
+                        <>
+                          <label htmlFor={`ref-pos-${ref.id}`} className="sr-only">
+                            Posisi urutan untuk {ref.name}
+                          </label>
+                          <select
+                            id={`ref-pos-${ref.id}`}
+                            className="adm-proj-rank-select"
+                            value={position}
+                            title="Pilih nomor urutan tampil"
+                            onChange={(event) => {
+                              const nextPos = Number.parseInt(event.target.value, 10);
+                              if (
+                                Number.isInteger(nextPos) &&
+                                nextPos >= 1 &&
+                                nextPos <= activeService.references.length
+                              ) {
+                                applyReorderReference(index, nextPos - 1);
+                              }
+                            }}
+                          >
+                            {activeService.references.map((_, idx) => (
+                              <option key={idx + 1} value={idx + 1}>
+                                #{idx + 1}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      ) : (
+                        <span className="adm-proj-rank">Urutan #{position}</span>
+                      )}
+                    </div>
+
+                    {canReorderRefs ? (
+                      <div className="adm-proj-move-group" role="group" aria-label={`Atur posisi ${ref.name}`}>
+                        <button
+                          ref={(node) => setMoveButtonRef(`${ref.id}:prev`, node)}
+                          type="button"
+                          className="adm-proj-move-btn"
+                          disabled={index <= 0}
+                          onClick={() => applyReorderReference(index, index - 1, "prev")}
+                          aria-label={
+                            index > 0
+                              ? `Geser ${ref.name} ke urutan #${index}`
+                              : `${ref.name} sudah di urutan pertama`
+                          }
+                          title={index > 0 ? `Geser ke urutan #${index}` : "Sudah di urutan pertama"}
+                        >
+                          <ChevronLeft size={16} className="adm-proj-arrow" aria-hidden="true" />
+                        </button>
+                        <button
+                          ref={(node) => setMoveButtonRef(`${ref.id}:next`, node)}
+                          type="button"
+                          className="adm-proj-move-btn"
+                          disabled={index >= activeService.references.length - 1}
+                          onClick={() => applyReorderReference(index, index + 1, "next")}
+                          aria-label={
+                            index < activeService.references.length - 1
+                              ? `Geser ${ref.name} ke urutan #${index + 2}`
+                              : `${ref.name} sudah di urutan terakhir`
+                          }
+                          title={
+                            index < activeService.references.length - 1
+                              ? `Geser ke urutan #${index + 2}`
+                              : "Sudah di urutan terakhir"
+                          }
+                        >
+                          <ChevronRight size={16} className="adm-proj-arrow" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="adm-ref-thumb">
+                    {ref.previewImage ? (
+                      <img
+                        src={ref.previewImage}
+                        alt={ref.name}
+                        width={640}
+                        height={320}
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="adm-ref-thumb-empty">Tanpa gambar preview</span>
+                    )}
+                  </div>
+                  <div className="adm-ref-body">
+                    <span className="adm-ref-cat">{ref.category}</span>
+                    <h3>{ref.name}</h3>
+                    <p>{ref.note}</p>
+                    <div className="adm-ref-foot">
+                      <a
+                        href={ref.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="adm-inline-link"
+                        draggable={false}
                       >
-                        <Pencil size={14} aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-danger-ghost adm-btn-sm"
-                        disabled={deletingRefId === ref.id}
-                        onClick={() => setConfirmDeleteRef(ref)}
-                        aria-label={`Hapus ${ref.name}`}
-                      >
-                        {deletingRefId === ref.id ? (
-                          <Loader2 size={14} className="adm-spin" aria-hidden="true" />
-                        ) : (
-                          <Trash2 size={14} aria-hidden="true" />
-                        )}
-                      </button>
+                        <span>Buka situs</span>
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </a>
+                      <div className="adm-ref-btns">
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                          onClick={() => openEditReference(ref)}
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-danger-ghost adm-btn-sm"
+                          disabled={deletingRefId === ref.id}
+                          onClick={() => setConfirmDeleteRef(ref)}
+                          aria-label={`Hapus ${ref.name}`}
+                        >
+                          {deletingRefId === ref.id ? (
+                            <Loader2 size={14} className="adm-spin" aria-hidden="true" />
+                          ) : (
+                            <Trash2 size={14} aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

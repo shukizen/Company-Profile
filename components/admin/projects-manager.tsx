@@ -1,11 +1,22 @@
 "use client";
 
-import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   FolderKanban,
+  GripVertical,
   ImagePlus,
   Loader2,
   Pencil,
@@ -43,6 +54,26 @@ const EMPTY_FORM: ProjectFormState = {
   sortOrder: "",
 };
 
+function reorderProjects(
+  list: CmsHomeProject[],
+  fromIndex: number,
+  toIndex: number,
+): CmsHomeProject[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length
+  ) {
+    return list;
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next.map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+}
+
 export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
   const router = useRouter();
   const [projects, setProjects] = useState<CmsHomeProject[]>(initialProjects);
@@ -55,6 +86,41 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
   const [confirmDeleteProject, setConfirmDeleteProject] = useState<CmsHomeProject | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverId, setDragOverId] = useState<number | null>(null);
+  const [recentlyMovedId, setRecentlyMovedId] = useState<number | null>(null);
+  const [reorderState, setReorderState] = useState<"idle" | "saving" | "saved">("idle");
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+
+  const lastSavedProjectsRef = useRef<CmsHomeProject[]>(initialProjects);
+  const savingOrderRef = useRef(false);
+  const pendingOrderIdsRef = useRef<number[] | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
+  const movedTimerRef = useRef<number | null>(null);
+  const moveBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      if (movedTimerRef.current !== null) {
+        window.clearTimeout(movedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isFiltering = search.trim().length > 0;
+  const canReorder = !isFiltering && projects.length > 1;
+
+  const projectIndexMap = useMemo(() => {
+    const map = new Map<number, number>();
+    projects.forEach((item, idx) => {
+      map.set(item.id, idx);
+    });
+    return map;
+  }, [projects]);
+
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return projects;
@@ -66,6 +132,207 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
         item.badgeLabel.toLowerCase().includes(q),
     );
   }, [projects, search]);
+
+  function announce(message: string) {
+    setLiveAnnouncement("");
+    window.requestAnimationFrame(() => {
+      setLiveAnnouncement(message);
+    });
+  }
+
+  function flashMovedCard(projectId: number) {
+    setRecentlyMovedId(projectId);
+    if (movedTimerRef.current !== null) {
+      window.clearTimeout(movedTimerRef.current);
+    }
+    movedTimerRef.current = window.setTimeout(() => {
+      setRecentlyMovedId(null);
+      movedTimerRef.current = null;
+    }, 900);
+  }
+
+  function setMoveButtonRef(key: string, node: HTMLButtonElement | null) {
+    if (node) {
+      moveBtnRefs.current.set(key, node);
+    } else {
+      moveBtnRefs.current.delete(key);
+    }
+  }
+
+  async function flushOrderQueue() {
+    if (savingOrderRef.current) return;
+    savingOrderRef.current = true;
+    setReorderState("saving");
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = null;
+    }
+
+    let hadError = false;
+    let errorMessage = "";
+    let latestServerProjects: CmsHomeProject[] | null = null;
+
+    try {
+      while (pendingOrderIdsRef.current !== null) {
+        const orderedIds = pendingOrderIdsRef.current;
+        pendingOrderIdsRef.current = null;
+
+        const response = await fetch("/api/admin/projects/reorder", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderedIds }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          projects?: CmsHomeProject[];
+          error?: string;
+        };
+
+        if (!response.ok || !Array.isArray(data.projects)) {
+          hadError = true;
+          errorMessage = data.error || "Gagal menyimpan urutan proyek beranda.";
+          break;
+        }
+
+        latestServerProjects = data.projects;
+        lastSavedProjectsRef.current = data.projects;
+      }
+    } catch {
+      hadError = true;
+      errorMessage = "Koneksi gagal saat menyimpan urutan proyek.";
+    } finally {
+      savingOrderRef.current = false;
+    }
+
+    if (hadError) {
+      pendingOrderIdsRef.current = null;
+      setProjects(lastSavedProjectsRef.current);
+      setReorderState("idle");
+      setFeedback({
+        type: "error",
+        text: `${errorMessage} Urutan dikembalikan ke posisi tersimpan terakhir.`,
+      });
+      announce("Gagal menyimpan urutan proyek. Urutan dikembalikan ke posisi terakhir.");
+      return;
+    }
+
+    if (pendingOrderIdsRef.current !== null) {
+      void flushOrderQueue();
+      return;
+    }
+
+    if (latestServerProjects) {
+      setProjects(latestServerProjects);
+    }
+    setReorderState("saved");
+    router.refresh();
+    savedTimerRef.current = window.setTimeout(() => {
+      setReorderState("idle");
+      savedTimerRef.current = null;
+    }, 2600);
+  }
+
+  function applyReorder(
+    fromIndex: number,
+    toIndex: number,
+    focusDirection?: "prev" | "next",
+  ) {
+    if (!canReorder) return;
+    const movedProject = projects[fromIndex];
+    if (!movedProject || fromIndex === toIndex) return;
+
+    const nextProjects = reorderProjects(projects, fromIndex, toIndex);
+    setProjects(nextProjects);
+    setFeedback(null);
+    flashMovedCard(movedProject.id);
+
+    if (formOpen && form.id !== null) {
+      const updatedEditing = nextProjects.find((item) => item.id === form.id);
+      if (updatedEditing) {
+        setForm((prev) => ({ ...prev, sortOrder: String(updatedEditing.sortOrder) }));
+      }
+    }
+
+    announce(
+      `Proyek ${movedProject.title} dipindahkan ke urutan ${toIndex + 1} dari ${nextProjects.length}.`,
+    );
+
+    if (focusDirection) {
+      window.requestAnimationFrame(() => {
+        const hitStart = focusDirection === "prev" && toIndex === 0;
+        const hitEnd = focusDirection === "next" && toIndex === nextProjects.length - 1;
+        const targetDirection = hitStart
+          ? "next"
+          : hitEnd
+            ? "prev"
+            : focusDirection;
+        const button = moveBtnRefs.current.get(`${movedProject.id}:${targetDirection}`);
+        button?.focus();
+      });
+    }
+
+    pendingOrderIdsRef.current = nextProjects.map((item) => item.id);
+    void flushOrderQueue();
+  }
+
+  function handleDragStart(event: DragEvent<HTMLElement>, projectId: number) {
+    if (!canReorder) {
+      event.preventDefault();
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, input, textarea, select")) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(projectId));
+    setDraggingId(projectId);
+    setDragOverId(null);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLElement>, targetId: number) {
+    if (!canReorder || draggingId === null) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (draggingId === targetId) {
+      if (dragOverId !== null) setDragOverId(null);
+      return;
+    }
+    if (dragOverId !== targetId) {
+      setDragOverId(targetId);
+    }
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLElement>, targetId: number) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      return;
+    }
+    if (dragOverId === targetId) {
+      setDragOverId(null);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLElement>, targetId: number) {
+    event.preventDefault();
+    const rawId = event.dataTransfer.getData("text/plain");
+    const sourceId = draggingId ?? Number.parseInt(rawId, 10);
+    setDraggingId(null);
+    setDragOverId(null);
+
+    if (!canReorder || !Number.isInteger(sourceId) || sourceId === targetId) {
+      return;
+    }
+    const fromIndex = projects.findIndex((item) => item.id === sourceId);
+    const toIndex = projects.findIndex((item) => item.id === targetId);
+    if (fromIndex !== -1 && toIndex !== -1) {
+      applyReorder(fromIndex, toIndex);
+    }
+  }
+
+  function handleDragEnd() {
+    setDraggingId(null);
+    setDragOverId(null);
+  }
 
   function openNewForm() {
     setForm(EMPTY_FORM);
@@ -158,7 +425,9 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
         const next = isEdit
           ? prev.map((item) => (item.id === saved.id ? saved : item))
           : [...prev, saved];
-        return next.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+        const sorted = next.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+        lastSavedProjectsRef.current = sorted;
+        return sorted;
       });
 
       setForm(EMPTY_FORM);
@@ -189,7 +458,11 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
         setFeedback({ type: "error", text: data.error || "Gagal menghapus proyek." });
         return;
       }
-      setProjects((prev) => prev.filter((item) => item.id !== project.id));
+      setProjects((prev) => {
+        const next = prev.filter((item) => item.id !== project.id);
+        lastSavedProjectsRef.current = next;
+        return next;
+      });
       if (form.id === project.id) {
         setForm(EMPTY_FORM);
         setFormOpen(false);
@@ -211,7 +484,7 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
           <p className="adm-kicker">CAROUSEL BERANDA</p>
           <h1>Proyek &amp; Referensi Beranda</h1>
           <p className="adm-subtitle">
-            Kelola kartu contoh website pada carousel section #projects di halaman utama. Urutan kartu mengikuti angka urutan dari kecil ke besar.
+            Kelola dan atur urutan kartu contoh website pada carousel section #projects di halaman utama. Seret kartu atau gunakan tombol panah untuk memindahkan posisi tampil.
           </p>
         </div>
         <div className="adm-page-actions">
@@ -387,8 +660,19 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
 
       <section className="adm-panel">
         <div className="adm-toolbar">
-          <div>
+          <div className="adm-proj-heading-row">
             <h2>Daftar Proyek Beranda ({projects.length})</h2>
+            {reorderState === "saving" ? (
+              <span className="adm-proj-status-pill is-saving" role="status">
+                <Loader2 size={13} className="adm-spin" aria-hidden="true" />
+                <span>Menyimpan urutan...</span>
+              </span>
+            ) : reorderState === "saved" ? (
+              <span className="adm-proj-status-pill is-saved" role="status">
+                <Check size={13} aria-hidden="true" />
+                <span>Urutan tersimpan</span>
+              </span>
+            ) : null}
           </div>
 
           <div className="adm-search-box">
@@ -406,6 +690,32 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
           </div>
         </div>
 
+        {projects.length > 1 ? (
+          isFiltering ? (
+            <div className="adm-proj-reorder-note is-paused">
+              <span>Pencarian aktif. Kosongkan pencarian untuk memindahkan posisi proyek.</span>
+              <button
+                type="button"
+                className="adm-btn adm-btn-secondary adm-btn-sm"
+                onClick={() => setSearch("")}
+              >
+                Tampilkan Semua
+              </button>
+            </div>
+          ) : (
+            <p className="adm-proj-reorder-note">
+              <GripVertical size={15} aria-hidden="true" />
+              <span>
+                Seret kartu ke posisi tujuan, pilih nomor posisi, atau klik tombol panah untuk memindahkan urutan tampil di beranda. Perubahan langsung tersimpan.
+              </span>
+            </p>
+          )
+        ) : null}
+
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {liveAnnouncement}
+        </div>
+
         {filteredProjects.length === 0 ? (
           <div className="adm-empty">
             <FolderKanban size={28} aria-hidden="true" />
@@ -418,58 +728,171 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
           </div>
         ) : (
           <div className="adm-ref-grid">
-            {filteredProjects.map((project) => (
-              <article key={project.id} className="adm-ref-card">
-                <div className="adm-ref-thumb">
-                  {project.imageUrl ? (
-                    <img src={project.imageUrl} alt={project.title} width={640} height={320} />
-                  ) : (
-                    <span className="adm-ref-thumb-empty">Tanpa gambar preview</span>
-                  )}
-                </div>
-                <div className="adm-ref-body">
-                  <span className="adm-ref-cat">
-                    #{project.sortOrder} · {project.category}
-                  </span>
-                  <h3>{project.title}</h3>
-                  <p>{project.description}</p>
-                  <div className="adm-ref-foot">
-                    <a
-                      href={project.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="adm-inline-link"
+            {filteredProjects.map((project) => {
+              const index = projectIndexMap.get(project.id) ?? 0;
+              const position = index + 1;
+              const isDragging = draggingId === project.id;
+              const isDropTarget = dragOverId === project.id && draggingId !== null && draggingId !== project.id;
+              const isJustMoved = recentlyMovedId === project.id;
+
+              return (
+                <article
+                  key={project.id}
+                  draggable={canReorder}
+                  onDragStart={(event) => handleDragStart(event, project.id)}
+                  onDragOver={(event) => handleDragOver(event, project.id)}
+                  onDragLeave={(event) => handleDragLeave(event, project.id)}
+                  onDrop={(event) => handleDrop(event, project.id)}
+                  onDragEnd={handleDragEnd}
+                  className={[
+                    "adm-ref-card",
+                    "adm-proj-card",
+                    canReorder ? "is-sortable" : "",
+                    isDragging ? "is-dragging" : "",
+                    isDropTarget ? "is-drop-target" : "",
+                    isJustMoved ? "is-just-moved" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  <div className="adm-proj-order-bar">
+                    <div
+                      className={`adm-proj-grip ${canReorder ? "is-draggable" : ""}`}
+                      title={canReorder ? "Seret kartu untuk memindahkan posisi" : undefined}
                     >
-                      <span>Buka situs</span>
-                      <ExternalLink size={13} aria-hidden="true" />
-                    </a>
-                    <div className="adm-ref-btns">
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-secondary adm-btn-sm"
-                        onClick={() => openEditForm(project)}
+                      <GripVertical size={15} aria-hidden="true" />
+                      {isDropTarget ? (
+                        <span className="adm-proj-rank is-drop-badge">Lepas di #{position}</span>
+                      ) : projects.length > 1 ? (
+                        <>
+                          <label htmlFor={`proj-pos-${project.id}`} className="sr-only">
+                            Posisi urutan untuk {project.title}
+                          </label>
+                          <select
+                            id={`proj-pos-${project.id}`}
+                            className="adm-proj-rank-select"
+                            value={position}
+                            disabled={!canReorder}
+                            title="Pilih nomor urutan tampil"
+                            onChange={(event) => {
+                              const nextPos = Number.parseInt(event.target.value, 10);
+                              if (
+                                Number.isInteger(nextPos) &&
+                                nextPos >= 1 &&
+                                nextPos <= projects.length
+                              ) {
+                                applyReorder(index, nextPos - 1);
+                              }
+                            }}
+                          >
+                            {projects.map((_, idx) => (
+                              <option key={idx + 1} value={idx + 1}>
+                                #{idx + 1}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      ) : (
+                        <span className="adm-proj-rank">Urutan #{position}</span>
+                      )}
+                    </div>
+
+                    {projects.length > 1 ? (
+                      <div className="adm-proj-move-group" role="group" aria-label={`Atur posisi ${project.title}`}>
+                        <button
+                          ref={(node) => setMoveButtonRef(`${project.id}:prev`, node)}
+                          type="button"
+                          className="adm-proj-move-btn"
+                          disabled={!canReorder || index <= 0}
+                          onClick={() => applyReorder(index, index - 1, "prev")}
+                          aria-label={
+                            index > 0
+                              ? `Geser ${project.title} ke urutan #${index}`
+                              : `${project.title} sudah di urutan pertama`
+                          }
+                          title={index > 0 ? `Geser ke urutan #${index}` : "Sudah di urutan pertama"}
+                        >
+                          <ChevronLeft size={16} className="adm-proj-arrow" aria-hidden="true" />
+                        </button>
+                        <button
+                          ref={(node) => setMoveButtonRef(`${project.id}:next`, node)}
+                          type="button"
+                          className="adm-proj-move-btn"
+                          disabled={!canReorder || index >= projects.length - 1}
+                          onClick={() => applyReorder(index, index + 1, "next")}
+                          aria-label={
+                            index < projects.length - 1
+                              ? `Geser ${project.title} ke urutan #${index + 2}`
+                              : `${project.title} sudah di urutan terakhir`
+                          }
+                          title={
+                            index < projects.length - 1
+                              ? `Geser ke urutan #${index + 2}`
+                              : "Sudah di urutan terakhir"
+                          }
+                        >
+                          <ChevronRight size={16} className="adm-proj-arrow" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="adm-ref-thumb">
+                    {project.imageUrl ? (
+                      <img
+                        src={project.imageUrl}
+                        alt={project.title}
+                        width={640}
+                        height={320}
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="adm-ref-thumb-empty">Tanpa gambar preview</span>
+                    )}
+                  </div>
+                  <div className="adm-ref-body">
+                    <span className="adm-ref-cat">{project.category}</span>
+                    <h3>{project.title}</h3>
+                    <p>{project.description}</p>
+                    <div className="adm-ref-foot">
+                      <a
+                        href={project.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="adm-inline-link"
+                        draggable={false}
                       >
-                        <Pencil size={14} aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-danger-ghost adm-btn-sm"
-                        disabled={deletingId === project.id}
-                        onClick={() => setConfirmDeleteProject(project)}
-                        aria-label={`Hapus ${project.title}`}
-                      >
-                        {deletingId === project.id ? (
-                          <Loader2 size={14} className="adm-spin" aria-hidden="true" />
-                        ) : (
-                          <Trash2 size={14} aria-hidden="true" />
-                        )}
-                      </button>
+                        <span>Buka situs</span>
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </a>
+                      <div className="adm-ref-btns">
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                          onClick={() => openEditForm(project)}
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-danger-ghost adm-btn-sm"
+                          disabled={deletingId === project.id}
+                          onClick={() => setConfirmDeleteProject(project)}
+                          aria-label={`Hapus ${project.title}`}
+                        >
+                          {deletingId === project.id ? (
+                            <Loader2 size={14} className="adm-spin" aria-hidden="true" />
+                          ) : (
+                            <Trash2 size={14} aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
