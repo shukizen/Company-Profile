@@ -4,7 +4,7 @@ services:
     build:
       context: .
       args:
-        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://jcpwebsolutions.duckdns.org}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://jogjaaisolutions.my.id}
     environment:
       NODE_ENV: production
       PORT: 3000

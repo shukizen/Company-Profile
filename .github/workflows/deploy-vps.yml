@@ -17,7 +17,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      VPS_HOST: jcpwebsolutions.duckdns.org
+      VPS_HOST: jogjaaisolutions.my.id
       VPS_USER: jogjacreativepro
       VPS_DEPLOY_DIR: /home/jogjacreativepro/company-profile-site
       VPS_HOST_KEY_SHA256: SHA256:Ez+g6N32YJk6GP0b9DNuxh3RGFYAvADOdNGw00MiBec
@@ -91,4 +91,4 @@ jobs:
             "cd '$VPS_DEPLOY_DIR' && docker compose -f compose.duckdns.yml up -d --build"
 
       - name: Verify public HTTPS site
-        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors https://jcpwebsolutions.duckdns.org/
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors https://jogjaaisolutions.my.id/
