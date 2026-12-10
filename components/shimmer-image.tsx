@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
 interface ShimmerImageProps {
@@ -7,7 +8,12 @@ interface ShimmerImageProps {
   alt?: string;
   width: number;
   height: number;
+  sizes?: string;
   ariaHidden?: boolean;
+}
+
+function isOptimizableLocalImage(src: string): boolean {
+  return src.startsWith("/") && !src.startsWith("//") && !src.startsWith("/api/");
 }
 
 export function ShimmerImage({
@@ -15,6 +21,7 @@ export function ShimmerImage({
   alt = "",
   width,
   height,
+  sizes = "(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 460px",
   ariaHidden,
 }: ShimmerImageProps) {
   const imgRef = useRef<HTMLImageElement>(null);
@@ -39,6 +46,28 @@ export function ShimmerImage({
     );
   }
 
+  const className = `jcp-shimmer-img${loaded ? " is-loaded" : ""}`;
+
+  if (isOptimizableLocalImage(src)) {
+    return (
+      <Image
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        aria-hidden={ariaHidden || undefined}
+        width={width}
+        height={height}
+        sizes={sizes}
+        quality={75}
+        loading="lazy"
+        decoding="async"
+        className={className}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
   return (
     <img
       ref={imgRef}
@@ -49,7 +78,7 @@ export function ShimmerImage({
       height={height}
       loading="lazy"
       decoding="async"
-      className={`jcp-shimmer-img${loaded ? " is-loaded" : ""}`}
+      className={className}
       onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
     />

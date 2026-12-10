@@ -29,6 +29,7 @@ export function ServiceReferenceGrid({
                   ariaHidden
                   width={1470}
                   height={712}
+                  sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 440px"
                 />
               ) : null}
               <span className="service-reference-preview-label">{badgePrefix} · {name}</span>

@@ -9,6 +9,7 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -839,13 +840,31 @@ export function ProjectsManager({ initialProjects }: ProjectsManagerProps) {
 
                   <div className="adm-ref-thumb">
                     {project.imageUrl ? (
-                      <img
-                        src={project.imageUrl}
-                        alt={project.title}
-                        width={640}
-                        height={320}
-                        draggable={false}
-                      />
+                      project.imageUrl.startsWith("/") &&
+                      !project.imageUrl.startsWith("//") &&
+                      !project.imageUrl.startsWith("/api/") ? (
+                        <Image
+                          src={project.imageUrl}
+                          alt={project.title}
+                          width={640}
+                          height={320}
+                          sizes="(max-width: 640px) 92vw, (max-width: 1080px) 45vw, 340px"
+                          quality={75}
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                        />
+                      ) : (
+                        <img
+                          src={project.imageUrl}
+                          alt={project.title}
+                          width={640}
+                          height={320}
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                        />
+                      )
                     ) : (
                       <span className="adm-ref-thumb-empty">Tanpa gambar preview</span>
                     )}

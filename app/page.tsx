@@ -138,6 +138,7 @@ export default async function HomePage() {
                         ariaHidden
                         width={1470}
                         height={720}
+                        sizes="(max-width: 640px) 88vw, (max-width: 1024px) 46vw, 360px"
                       />
                     ) : null}
                     <span className="concept-label">{project.badgeLabel}</span>

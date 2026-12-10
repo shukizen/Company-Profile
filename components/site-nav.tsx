@@ -33,9 +33,16 @@ export function SiteNav({
   const [isMobile, setIsMobile] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const scrolledRef = useRef(false);
 
   useEffect(() => {
-    const updateScrolled = () => setScrolled(window.scrollY > 24);
+    const updateScrolled = () => {
+      const next = window.scrollY > 24;
+      if (scrolledRef.current !== next) {
+        scrolledRef.current = next;
+        setScrolled(next);
+      }
+    };
     const media = window.matchMedia("(max-width: 960px)");
     const updateMedia = () => {
       setIsMobile(media.matches);
@@ -120,12 +127,8 @@ export function SiteNav({
     if (window.location.hash) {
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
     }
-    if (document.documentElement.classList.contains("lenis-smooth")) {
-      window.dispatchEvent(new CustomEvent("jcp:scroll-top"));
-    } else {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
-    }
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
   };
 
   const handleBrandToggle = () => {
@@ -159,7 +162,15 @@ export function SiteNav({
           title={isExpanded ? "Klik untuk tutup navbar" : "Klik untuk buka navbar"}
           onClick={handleBrandToggle}
         >
-          <Image className="brand-logo" src="/logo.png" alt="" width={112} height={70} />
+          <Image
+            className="brand-logo"
+            src="/logo.png"
+            alt=""
+            width={112}
+            height={70}
+            loading="eager"
+            fetchPriority="high"
+          />
           <span className="brand-wordmark">
             <strong>JCP</strong>WebSolutions
           </span>
